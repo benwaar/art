@@ -6,9 +6,9 @@ Live site: **https://benwaar.github.io/art/**
 
 | Project | What | Live |
 |---------|------|------|
-| [natural-noise](natural-noise/) | Photographs pushed through filters until only the system's interpretation remains. p5.js sketches and artist statement. | [site](https://benwaar.github.io/art/natural-noise/) · [studio](https://benwaar.github.io/art/natural-noise/code/studio.html) |
+| [natural-noise](natural-noise/) | Photographs pushed through filters until only the system's interpretation remains. p5.js sketches and artist statement. [studio](https://benwaar.github.io/art/natural-noise/code/studio.html) |
 | [shaders](shaders/) | GLSL shader study and a minimal WebGL2 player that adds motion to the art. | [player](https://benwaar.github.io/art/shaders/) |
-| [refract](refract/) | Idea: learned tone and colour mappings that turn a photograph into abstract art and a musical control stream. | [site](https://benwaar.github.io/art/refract/) |
+| [refract](refract/) | Idea: learned tone and colour mappings that turn a photograph into abstract art and a musical control stream. |  |
 
 Related ML work lives in [music](https://github.com/benwaar/music): `drift` takes the natural-noise idea into audio.
 
