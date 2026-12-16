@@ -1,5 +1,14 @@
 # art
 
+Code-based art and the ideas behind it.
+
+| Project | What |
+|---------|------|
+| [natural-noise](natural-noise/) | Photographs pushed through filters until only the system's interpretation remains. p5.js sketches and artist statement. |
+| [refract](refract/) | Idea: learned tone and colour mappings that turn a photograph into abstract art and a musical control stream. |
+
+Related ML work lives in [music](https://github.com/benwaar/music): `drift` takes the natural-noise idea into audio.
+
 ## Licence
 
 Source code and its accompanying software documentation are licensed under
