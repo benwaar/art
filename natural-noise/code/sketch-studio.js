@@ -119,6 +119,14 @@ function setup() {
 
   // Colours (fixed for now — could add picker later)
   createElement('p', 'Colours: earthy palette (8)').position(x, y).style('font-size', '11px').style('color', '#666');
+
+  // Link to source, pinned to the bottom of the panel
+  createA('https://github.com/benwaar/art/tree/main/natural-noise', 'View source on GitHub', '_blank')
+    .style('position', 'fixed')
+    .style('left', '10px')
+    .style('bottom', '10px')
+    .style('font-size', '12px')
+    .style('color', '#9ab');
 }
 
 const colours = [
