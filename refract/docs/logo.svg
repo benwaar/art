@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 80" width="140" height="80">
+  <!-- Refract logo: a tone curve that folds (up, down, up) above the colour bands it makes -->
+  <path d="M8,50 C26,50 30,12 48,12 S70,52 88,52 S112,10 132,10"
+        fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round"/>
+  <rect x="8" y="60" width="124" height="4" rx="2" fill="#22c55e"/>
+  <rect x="8" y="67" width="124" height="4" rx="2" fill="#ec4899"/>
+  <rect x="8" y="74" width="124" height="4" rx="2" fill="#facc15"/>
+</svg>

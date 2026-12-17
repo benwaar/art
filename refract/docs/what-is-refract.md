@@ -32,7 +32,7 @@ Refract bends the tones and colours of one photograph until it breaks into bold 
 
 ![Result of the curve](abertawe-adj.jpg)
 
-Refract replaces step 2. A small network learns the curve instead of a person drawing it.
+Refract replaces the curve in step 2. A small network learns the curve instead of a person drawing it.
 
 ## Why the bands appear
 
@@ -53,7 +53,7 @@ The GIMP curve acts on brightness only. Every pixel with the same brightness get
 - **Use colour relationships.** Saturation, hue and brightness can all steer the result, which a single curve can't.
 - **Learn a bold palette.** The loss can pull outputs toward chosen colours, instead of whatever the curve happens to give.
 
-This is a hypothesis to test, not a result. Step 2 first tries to reproduce the hand-made look as a sanity check. Then it lets the network go beyond it.
+This is a hypothesis to test, not a result. Milestone 2 first reproduces the hand-made look as a sanity check. Milestone 3 lets the network go beyond it.
 
 ## The goal
 
@@ -77,22 +77,26 @@ Build a compact PyTorch proof of concept that:
 - Build a reference curve/LUT mapper (multi-point and wave curves) for banding and solarization.
 - Save baseline renders. Check histograms.
 
-### 2. Tone and colour network
-- Small MLP: `[R, G, B]` (or with luma) to `[R', G', B']`, or to LUT control points.
+### 2. Tone network: reproduce the hand-made look
+- Small MLP: `[R, G, B]` to `[R', G', B']`, with Fourier features on the input so it can fit sharp folds.
+- Train toward the GIMP result and confirm the network can reproduce it. Sanity check before going free-form.
+- Save the weights.
+
+### 3. Free-form training
+- No GIMP target. Aim for the look, not a match.
 - Loss terms:
   - **Palette / distribution**: pull toward bold target colours.
   - **Banding / folding**: reward the output for folding back on itself and spreading across several bands. Without this, the other losses tend to produce a plain smooth curve.
   - **Smoothness**: avoid noisy jumps so the result stays painterly. It must be weak enough that it does not flatten the folds.
   - **Contrast / saturation**: optional extra punch.
-- Sanity check first: train toward the hand-made GIMP result and confirm the network can reproduce it. Then switch to the free-form losses.
 - Log loss curves. Save snapshots across epochs and settings.
 
-### 3. Visual-to-music bridge
+### 4. Visual-to-music bridge
 - Read signals from the abstract image: scanlines, luminance and hue rows, edge energy.
 - Map them to pitch contour, note density and gates, and filter/timbre values.
 - Export neutral files: warped PNG, JSON/CSV control streams, optional MIDI/WAV.
 
-### 4. Evaluation
+### 5. Evaluation
 - Compare loss weights and architectures side by side.
 - Write a short note on what worked. Decide what comes next.
 
