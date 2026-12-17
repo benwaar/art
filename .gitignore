@@ -3,3 +3,4 @@ NEXT.md
 .venv/
 __pycache__/
 refract/.python-version
+refract/outputs/
