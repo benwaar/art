@@ -4,13 +4,19 @@
 
 Take one photograph. Bend its tones and colours with a learned curve. Get an abstract image, then read that image as music.
 
-## The idea
+## What it is
 
-A quiet photo can feel like music already. Refract makes that link explicit.
+Refract bends the tones and colours of one photograph until it breaks into bold bands of colour, then reads those bands as music.
 
-- Warp the tones so the photo splits into bold colour bands.
-- Treat those bands as structure.
-- Turn that structure into sound.
+- **Warp:** a tone mapping splits the photo into flat colour bands.
+- **Structure:** the band edges and shapes become the structure of the piece.
+- **Sound:** that structure is turned into a control stream (pitch, density, timbre).
+
+## Why
+
+- **A quiet photo can feel like music already.** Refract makes that link explicit and repeatable.
+- **The look came from play.** The first version was a curve in GIMP, moved by hand until it looked striking. There was no formula and no target. Refract asks whether a model can find that kind of look, or a better one, on its own.
+- **It is a small, safe place to learn loss design.** One image, one small network, and a result you can judge with your eyes.
 
 ## The example: Abertawe sunrise
 
@@ -18,7 +24,7 @@ A quiet photo can feel like music already. Refract makes that link explicit.
 
 ![Original photo](abertawe.jpg)
 
-**2. The curve.** A hand-drawn tone curve (made in GIMP). Instead of a gentle S-shape, it rises and falls several times. Each wiggle sends a different brightness range to a different value.
+**2. The curve.** A hand-drawn tone curve (made in GIMP). Instead of a gentle S-shape, it rises and falls several times. It was tuned by eye, not by any rule, until the result looked good.
 
 ![GIMP curves dialog with the preview](abertawe-adjust-curves.jpg)
 
@@ -27,6 +33,27 @@ A quiet photo can feel like music already. Refract makes that link explicit.
 ![Result of the curve](abertawe-adj.jpg)
 
 Refract replaces step 2. A small network learns the curve instead of a person drawing it.
+
+## Why the bands appear
+
+The curve is **non-monotonic**: brighter input does not always mean brighter output. Brightness goes up, back down, then up again.
+
+- This is a form of **solarisation**. The tones fold back on themselves.
+- Each fold sends a different brightness range to a different value, so one smooth gradient becomes several flat bands.
+- Because the same curve acts on red, green and blue, each channel folds at the same input levels. Different colours land in different bands.
+- A smooth, steadily rising curve (like a normal S-curve) gives no bands. The folding is the effect.
+
+This is the thing a model has to learn, and the thing a "make it smooth" loss will try to remove.
+
+## Where a network could do better
+
+The GIMP curve acts on brightness only. Every pixel with the same brightness gets the same treatment, whatever its colour. A network sees `[R, G, B]` together, so it can do more.
+
+- **Band by hue, not just brightness.** Two pixels with the same brightness but different colours (a blue sky and an orange glow) can land in different bands.
+- **Use colour relationships.** Saturation, hue and brightness can all steer the result, which a single curve can't.
+- **Learn a bold palette.** The loss can pull outputs toward chosen colours, instead of whatever the curve happens to give.
+
+This is a hypothesis to test, not a result. Step 2 first tries to reproduce the hand-made look as a sanity check. Then it lets the network go beyond it.
 
 ## The goal
 
@@ -39,7 +66,7 @@ Build a compact PyTorch proof of concept that:
 ## What it teaches
 
 - Fast, differentiable tone and colour mappings (per-pixel MLPs and LUTs).
-- Smoothness vs fit: how regularisation changes the result.
+- Smoothness vs fit: how regularisation changes the result, and how it can fight the effect you want.
 - Fast, deterministic inference.
 - Loss design. This carries over to curve and surface interpolation, score calibration and low-latency ML in finance.
 
@@ -54,8 +81,10 @@ Build a compact PyTorch proof of concept that:
 - Small MLP: `[R, G, B]` (or with luma) to `[R', G', B']`, or to LUT control points.
 - Loss terms:
   - **Palette / distribution**: pull toward bold target colours.
-  - **Smoothness**: avoid noisy jumps so the result stays painterly.
+  - **Banding / folding**: reward the output for folding back on itself and spreading across several bands. Without this, the other losses tend to produce a plain smooth curve.
+  - **Smoothness**: avoid noisy jumps so the result stays painterly. It must be weak enough that it does not flatten the folds.
   - **Contrast / saturation**: optional extra punch.
+- Sanity check first: train toward the hand-made GIMP result and confirm the network can reproduce it. Then switch to the free-form losses.
 - Log loss curves. Save snapshots across epochs and settings.
 
 ### 3. Visual-to-music bridge
