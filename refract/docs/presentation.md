@@ -162,7 +162,7 @@ Pick a sample photo or **upload your own**, choose a style, apply, save the PNG.
 
 - The network runs in the browser. Your photo never leaves your machine.
 - About 1.5 seconds per image.
-- Live: <https://benwaar.github.io/art/refract/studio/studio.html>
+- Live: <https://benwaar.github.io/art/refract/studio/>
 
 ---
 

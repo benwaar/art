@@ -17,6 +17,6 @@ Note: `export_studio.py` reads the four abertawe-trained style files in `outputs
 (`neon-calm`, `rothko-smooth` blur 25, `turner` blur 40, `newman` blur 25, all `--init --steps 1000`).
 Train those first. The exported JSON in `studio/weights/` is committed, so the studio works without retraining.
 
-Run the studio locally: `cd studio && python3 -m http.server 8765`, then open `http://localhost:8765/studio.html`.
+Run the studio locally: `cd studio && python3 -m http.server 8765`, then open `http://localhost:8765/`.
 
 Outputs in `outputs/` are not committed.
