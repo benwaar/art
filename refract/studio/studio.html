@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Refract studio</title>
+    <style>
+      body { margin: 0; font-family: -apple-system, sans-serif; background: #1a1a1a; color: #ccc; display: flex; min-height: 100vh; }
+      aside { width: 220px; padding: 12px; box-sizing: border-box; flex: none; }
+      main { flex: 1; padding: 10px; position: relative; }
+      h3 { color: #eee; margin: 0 0 14px; }
+      label { display: block; font-size: 12px; margin: 10px 0 2px; }
+      select, button, input[type="file"] { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
+      button { padding: 6px; cursor: pointer; }
+      canvas { max-width: 100%; max-height: 92vh; border: 1px solid #333; display: block; }
+      #status { position: absolute; top: 18px; left: 20px; background: rgba(0,0,0,.75); color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 13px; display: none; }
+      small { display: block; margin-top: 18px; font-size: 11px; color: #888; line-height: 1.4; }
+      a { color: #999; }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h3>Refract</h3>
+      <label for="sample">Sample photo</label>
+      <select id="sample"></select>
+      <label for="upload">Or upload your own</label>
+      <input id="upload" type="file" accept="image/*" />
+      <label for="style">Style</label>
+      <select id="style">
+        <option value="rothko-smooth">rothko: soft glowing fields</option>
+        <option value="turner">turner: sunrise haze</option>
+        <option value="newman">newman: flat fields, one split</option>
+        <option value="neon-calm">neon: bright bands</option>
+      </select>
+      <button id="apply">Apply</button>
+      <button id="save">Save PNG</button>
+      <small>
+        Each style is a tiny neural network trained on one photo. It maps every pixel's colour to a new colour.
+        Your photo stays in your browser.
+      </small>
+      <small>
+        Credits: forest by W.carter
+        (<a href="https://commons.wikimedia.org/wiki/File:Forest_path_through_yellow_autumn_leaves_in_Tuntorp_1.jpg">CC BY-SA 4.0</a>);
+        city by Base64, retouched by CarolSpears
+        (<a href="https://commons.wikimedia.org/wiki/File:Hong_Kong_Night_Skyline.jpg">CC BY-SA 3.0</a>).
+        Monet, Hokusai and NASA images are public domain. All via Wikimedia Commons.
+      </small>
+    </aside>
+    <main>
+      <div id="status">Rendering…</div>
+      <canvas id="out" width="800" height="533"></canvas>
+    </main>
+    <script src="net.js"></script>
+    <script src="studio.js"></script>
+  </body>
+</html>

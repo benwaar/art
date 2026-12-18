@@ -5,6 +5,8 @@
 let img;
 let gArt;
 let needsRedraw = true;
+let isRendering = false;
+let statusEl;
 
 // Sliders
 let sliderBands, sliderSteepness, sliderCycles, sliderGamma;
@@ -24,6 +26,16 @@ function setup() {
   canvas.position(220, 10);
 
   gArt = createGraphics(800, 800);
+
+  // Status badge shown over the canvas while rendering
+  statusEl = createDiv('Rendering…');
+  statusEl.position(230, 20);
+  statusEl.style('background', 'rgba(0,0,0,0.75)');
+  statusEl.style('color', '#fff');
+  statusEl.style('padding', '6px 12px');
+  statusEl.style('border-radius', '4px');
+  statusEl.style('font-size', '13px');
+  statusEl.style('display', 'none');
 
   // --- Controls panel ---
   let x = 10;
@@ -107,6 +119,14 @@ function setup() {
 
   // Colours (fixed for now — could add picker later)
   createElement('p', 'Colours: earthy palette (8)').position(x, y).style('font-size', '11px').style('color', '#666');
+
+  // Link to source, pinned to the bottom of the panel
+  createA('https://github.com/benwaar/art/tree/main/natural-noise', 'View source on GitHub', '_blank')
+    .style('position', 'fixed')
+    .style('left', '10px')
+    .style('bottom', '10px')
+    .style('font-size', '12px')
+    .style('color', '#9ab');
 }
 
 const colours = [
@@ -184,9 +204,16 @@ function applyTransfer(x, tfn, steepness, cycles, gamma, bands) {
 }
 
 function draw() {
-  if (needsRedraw) {
+  if (needsRedraw && !isRendering) {
     needsRedraw = false;
-    renderArt();
+    isRendering = true;
+    statusEl.style('display', 'block');
+    // Delay so the browser can paint the badge before the heavy loop blocks
+    setTimeout(() => {
+      renderArt();
+      isRendering = false;
+      if (!needsRedraw) statusEl.style('display', 'none');
+    }, 50);
   }
   image(gArt, 0, 0, width, height);
 }

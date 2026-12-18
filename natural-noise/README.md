@@ -2,6 +2,23 @@
 
 p5.js sketches that turn a photo into bands of flat colour.
 
+## The idea
+
+Start with something organic and chaotic – a field of grass. Run it through a digital process meant to filter out noise. Then push that process until the subject almost disappears.
+
+What's left is the artifact of the filtering: clumps, islands and voids. We're no longer looking at the grass, but at how the system *thinks* about the grass – what it decided matters and what it discarded.
+
+- Nature already *is* noise.
+- "Cleaning it up" with software doesn't reveal truth. It reveals the biases of the filter.
+
+## Inspiration
+
+- Artists who treat compression, blur and error (JPEG artifacts, motion blur, glitches) as the subject, not a mistake.
+- Generative, code-based art that simulates natural processes (growth, erosion, diffusion).
+- Topographic maps and CT scans – the result reads like a relief map of the photo.
+
+Sits between landscape, abstraction and data art.
+
 ## How it works
 
 1. Convert each pixel of the photo to greyscale.

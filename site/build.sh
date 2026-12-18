@@ -4,6 +4,7 @@ set -euo pipefail
 #   /               landing page
 #   /shaders/       built shader player
 #   /natural-noise/ p5 sketches under code/ (no index page)
+#   /refract/studio/ browser studio (style weights + sample photos)
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 out=_site
 mkdir -p "$out" && find "$out" -mindepth 1 -delete  # keep dir so a running server survives rebuilds
@@ -17,6 +18,10 @@ echo "==> natural-noise"
 mkdir -p "$out/natural-noise"
 cp -R natural-noise/* "$out/natural-noise/"
 rm -f "$out/natural-noise/notes.md" "$out/natural-noise/README.md"
+
+echo "==> refract studio"
+mkdir -p "$out/refract"
+cp -R refract/studio "$out/refract/studio"
 
 cp site/styles.css "$out/"
 cp site/index.html "$out/index.html"
