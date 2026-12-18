@@ -12,13 +12,30 @@ footer: refract
 
 # Refract
 
-**One photo, bent into bold colour bands, then read as music.**
+**One photo, bent into colour-field art, then read as music.**
 
 Where we are after two phases.
 
 ---
 
-## What it is
+## The aim
+
+1. **Art first.** Turn a photo into colour-field art, in the spirit of **Rothko**: a few big, soft, glowing fields of colour.
+2. **Then music.** Feed that art to the music projects.
+
+Same process, different **styles** (a palette plus loss weights):
+
+| Style | Look | Role |
+|---|---|---|
+| `neon` | Sharp bright bands | First experiment |
+| `rothko` | Broad soft fields | **Feeds the music** |
+| `turner` | Soft sunrise haze, no edges | Next to try |
+| `newman` | Huge flat fields, one sharp line | Next to try |
+| `duotone`, `haze` | More ideas | Art |
+
+---
+
+## What it is (the neon experiment)
 
 Take one photograph. Bend its brightness and colour with a **tone curve**. The smooth sky breaks into flat bands. Later, those bands become music.
 
@@ -60,4 +77,23 @@ A small neural network (a program that learns from examples) was shown the photo
 
 The curve only sees brightness. The network sees colour, so it could band by hue too.
 
-**Next:** train it with no GIMP target, aiming for the look. Then turn the bands into music.
+**Next:** train it with no GIMP target, one preset per style. Then read the `rothko` render as music.
+
+---
+
+## How the network was trained
+
+<div style="text-align:center">
+
+![w:900](training-batch.png)
+
+*Dots: one random batch. Same spots in the photo (left) and GIMP's result (right).*
+
+</div>
+
+- Each step picks **32,768 random pixels**, not a crop. The network only sees colour, never position.
+- It guesses the new colour for each, compares to GIMP's, and nudges its weights.
+- **2,000 steps**, a fresh random batch each time.
+
+More detail: [explainers/tone-network.md](../explainers/tone-network.md)
+

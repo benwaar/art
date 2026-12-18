@@ -2,6 +2,8 @@
 
 Read the warped image like a score. The same image always gives the same music.
 
+The input is the `rothko` render. Broad soft fields change slowly, so the music is calm and readable. A `neon` render gives a busier stream, useful as a contrast.
+
 ## Steps
 
 1. Take a line through the image: a row, a column or a path.

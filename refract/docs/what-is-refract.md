@@ -4,6 +4,24 @@
 
 Take one photograph. Bend its tones and colours with a learned curve. Get an abstract image, then read that image as music.
 
+## The aim
+
+1. **Make art from photos.** The main goal: turn a photograph into colour-field art, in the spirit of Rothko. A few large, soft-edged, glowing fields of colour.
+2. **Use that art in music.** The second goal: take the Rothko-style output and feed it to the music projects.
+
+Same process for every look. Only the **style** changes. A style is a preset: a target palette plus loss weights.
+
+| Style | Look | Used for |
+|---|---|---|
+| `neon` | Sharp bright bands (the GIMP result). First experiment. | Art, and a contrast for the music |
+| `rothko` | Few broad fields, soft edges, muted glowing colour | **The music projects** |
+| `turner` (next) | Sunrise haze: soft gradients, warm glow, almost no edges | Art, and a flowing music stream |
+| `newman` (next) | One or two huge flat fields split by a thin sharp line | Art, and a single sudden change in the music |
+| `duotone` (idea) | Two inks, everything between | Art |
+| `haze` (idea) | Pastel, low contrast, dreamy | Art |
+
+The neon look was only a first experiment to see if the idea works. It is not the destination.
+
 ## What it is
 
 Refract bends the tones and colours of one photograph until it breaks into bold bands of colour, then reads those bands as music.
@@ -15,6 +33,7 @@ Refract bends the tones and colours of one photograph until it breaks into bold 
 ## Why
 
 - **A quiet photo can feel like music already.** Refract makes that link explicit and repeatable.
+- **Colour-field art suits music.** Broad fields change slowly, so they make a calm, readable control stream. Sharp neon bands would be busy.
 - **The look came from play.** The first version was a curve in GIMP, moved by hand until it looked striking. There was no formula and no target. Refract asks whether a model can find that kind of look, or a better one, on its own.
 - **It is a small, safe place to learn loss design.** One image, one small network, and a result you can judge with your eyes.
 
@@ -84,6 +103,8 @@ Build a compact PyTorch proof of concept that:
 
 ### 3. Free-form training
 - No GIMP target. Aim for the look, not a match.
+- Styles are presets (palette + loss weights) on one training process. Build `neon` and `rothko` first, then `turner` and `newman`.
+- For `rothko`: add a **field count** loss (few dominant, flat colour fields) and keep the banding loss weak, so we get blocks rather than stripes.
 - Loss terms:
   - **Palette / distribution**: pull toward bold target colours.
   - **Banding / folding**: reward the output for folding back on itself and spreading across several bands. Without this, the other losses tend to produce a plain smooth curve.
@@ -92,6 +113,7 @@ Build a compact PyTorch proof of concept that:
 - Log loss curves. Save snapshots across epochs and settings.
 
 ### 4. Visual-to-music bridge
+- Input is the `rothko` render. `neon` is kept for comparison.
 - Read signals from the abstract image: scanlines, luminance and hue rows, edge energy.
 - Map them to pitch contour, note density and gates, and filter/timbre values.
 - Export neutral files: warped PNG, JSON/CSV control streams, optional MIDI/WAV.
