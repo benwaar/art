@@ -23,110 +23,53 @@ function preload() {
 
 function setup() {
   let canvas = createCanvas(800, 800);
-  canvas.position(220, 10);
+  canvas.parent('stage');
 
   gArt = createGraphics(800, 800);
 
-  // Status badge shown over the canvas while rendering
-  statusEl = createDiv('Rendering…');
-  statusEl.position(230, 20);
-  statusEl.style('background', 'rgba(0,0,0,0.75)');
-  statusEl.style('color', '#fff');
-  statusEl.style('padding', '6px 12px');
-  statusEl.style('border-radius', '4px');
-  statusEl.style('font-size', '13px');
-  statusEl.style('display', 'none');
+  // Status badge shown over the canvas while rendering (styled by ui.css)
+  statusEl = select('#status');
 
-  // --- Controls panel ---
-  let x = 10;
-  let y = 10;
-  let w = 190;
+  // --- Controls panel (layout and look come from ui.css) ---
+  const panel = select('#panel');
+  const addLabel = (text) => createElement('label', text).parent(panel);
+  const addControl = (el) => { el.parent(panel); return el; };
 
-  createElement('h3', 'Natural Noise').position(x, y);
-  y += 40;
+  createElement('h1', 'Natural Noise').parent(panel);
 
-  // Image selector
-  createElement('label', 'Image').position(x, y);
-  y += 20;
-  selectImage = createSelect();
-  selectImage.position(x, y);
-  selectImage.size(w);
+  addLabel('Image');
+  selectImage = addControl(createSelect());
   selectImage.option('img1 — foliage');
   selectImage.option('img2 — dried grass');
   selectImage.changed(() => { needsRedraw = true; });
-  y += 35;
 
-  // Transfer function
-  createElement('label', 'Transfer function').position(x, y);
-  y += 20;
-  selectTransfer = createSelect();
-  selectTransfer.position(x, y);
-  selectTransfer.size(w);
-  selectTransfer.option('gentle-s');
-  selectTransfer.option('linear');
-  selectTransfer.option('wave');
-  selectTransfer.option('posterize');
-  selectTransfer.option('contrast');
-  selectTransfer.option('invert-s');
-  selectTransfer.option('sigmoid');
+  addLabel('Transfer function');
+  selectTransfer = addControl(createSelect());
+  ['gentle-s', 'linear', 'wave', 'posterize', 'contrast', 'invert-s', 'sigmoid']
+    .forEach((name) => selectTransfer.option(name));
   selectTransfer.changed(() => { needsRedraw = true; });
-  y += 35;
 
-  // Bands
-  createElement('label', 'Bands').position(x, y);
-  y += 20;
-  sliderBands = createSlider(2, 24, 10, 1);
-  sliderBands.position(x, y);
-  sliderBands.size(w);
-  sliderBands.input(() => { needsRedraw = true; });
-  y += 35;
+  const addSlider = (text, min, max, value, step) => {
+    addLabel(text);
+    const slider = addControl(createSlider(min, max, value, step));
+    slider.input(() => { needsRedraw = true; });
+    return slider;
+  };
+  sliderBands = addSlider('Bands', 2, 24, 10, 1);
+  sliderSteepness = addSlider('Steepness', 1, 20, 4, 0.5);   // sigmoid / gentle-s / invert-s
+  sliderCycles = addSlider('Wave cycles', 0.5, 8, 2, 0.5);   // wave mode
+  sliderGamma = addSlider('Gamma', 0.1, 3.0, 0.6, 0.1);      // contrast mode
 
-  // Steepness (for sigmoid / gentle-s / invert-s)
-  createElement('label', 'Steepness').position(x, y);
-  y += 20;
-  sliderSteepness = createSlider(1, 20, 4, 0.5);
-  sliderSteepness.position(x, y);
-  sliderSteepness.size(w);
-  sliderSteepness.input(() => { needsRedraw = true; });
-  y += 35;
-
-  // Wave cycles (for wave mode)
-  createElement('label', 'Wave cycles').position(x, y);
-  y += 20;
-  sliderCycles = createSlider(0.5, 8, 2, 0.5);
-  sliderCycles.position(x, y);
-  sliderCycles.size(w);
-  sliderCycles.input(() => { needsRedraw = true; });
-  y += 35;
-
-  // Gamma (for contrast mode)
-  createElement('label', 'Gamma').position(x, y);
-  y += 20;
-  sliderGamma = createSlider(0.1, 3.0, 0.6, 0.1);
-  sliderGamma.position(x, y);
-  sliderGamma.size(w);
-  sliderGamma.input(() => { needsRedraw = true; });
-  y += 45;
-
-  // Save button
-  btnSave = createButton('Save PNG');
-  btnSave.position(x, y);
-  btnSave.size(w, 30);
+  btnSave = addControl(createButton('Save PNG'));
   btnSave.mousePressed(() => {
     saveCanvas('natural-noise-output', 'png');
   });
-  y += 45;
 
-  // Colours (fixed for now — could add picker later)
-  createElement('p', 'Colours: earthy palette (8)').position(x, y).style('font-size', '11px').style('color', '#666');
-
-  // Link to source, pinned to the bottom of the panel
-  createA('https://github.com/benwaar/art/tree/main/natural-noise', 'View source on GitHub', '_blank')
-    .style('position', 'fixed')
-    .style('left', '10px')
-    .style('bottom', '10px')
-    .style('font-size', '12px')
-    .style('color', '#9ab');
+  createElement('small', 'Colours: earthy palette (8)').parent(panel);
+  const links = createElement('small').parent(panel);
+  createA('../../', 'All projects').parent(links);
+  createElement('br').parent(links);
+  createA('https://github.com/benwaar/art/tree/main/natural-noise', 'View source on GitHub', '_blank').parent(links);
 }
 
 const colours = [

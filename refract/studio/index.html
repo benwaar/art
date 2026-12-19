@@ -4,23 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Refract studio</title>
+    <link rel="stylesheet" href="../../ui.css" />
     <style>
-      body { margin: 0; font-family: -apple-system, sans-serif; background: #1a1a1a; color: #ccc; display: flex; min-height: 100vh; }
-      aside { width: 220px; padding: 12px; box-sizing: border-box; flex: none; }
-      main { flex: 1; padding: 10px; position: relative; }
-      h3 { color: #eee; margin: 0 0 14px; }
-      label { display: block; font-size: 12px; margin: 10px 0 2px; }
-      select, button, input[type="file"] { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
-      button { padding: 6px; cursor: pointer; }
-      canvas { max-width: 100%; max-height: 92vh; border: 1px solid #333; display: block; }
-      #status { position: absolute; top: 18px; left: 20px; background: rgba(0,0,0,.75); color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 13px; display: none; }
-      small { display: block; margin-top: 18px; font-size: 11px; color: #888; line-height: 1.4; }
-      a { color: #999; }
+      #out { width: 100%; max-width: 800px; }
+      .panel a { word-break: break-word; }
     </style>
   </head>
-  <body>
-    <aside>
-      <h3>Refract</h3>
+  <body class="app">
+    <aside class="panel">
+      <h1>Refract</h1>
       <label for="sample">Sample photo</label>
       <select id="sample"></select>
       <label for="upload">Or upload your own</label>
@@ -39,6 +31,7 @@
         Your photo stays in your browser.
       </small>
       <small>
+        <a href="../../">All projects</a><br />
         <a href="https://github.com/benwaar/art/tree/main/refract">Refract on GitHub</a><br />
         <a href="../../natural-noise/code/studio.html">Natural Noise studio</a>
       </small>
@@ -50,8 +43,8 @@
         Monet, Hokusai and NASA images are public domain. All via Wikimedia Commons.
       </small>
     </aside>
-    <main>
-      <div id="status">Rendering…</div>
+    <main class="stage">
+      <div id="status" class="status">Rendering…</div>
       <canvas id="out" width="800" height="533"></canvas>
     </main>
     <script src="net.js"></script>

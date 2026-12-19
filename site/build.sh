@@ -23,7 +23,8 @@ echo "==> refract studio"
 mkdir -p "$out/refract"
 cp -R refract/studio "$out/refract/studio"
 
-cp site/styles.css "$out/"
+cp site/styles.css site/ui.css "$out/"
+cp site/ui.css "$out/shaders/assets/"  # player.css imports it
 cp site/index.html "$out/index.html"
 touch "$out/.nojekyll"
 echo "==> site built in $out/"

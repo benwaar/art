@@ -35,12 +35,12 @@
     document.head.appendChild(link);
   </script>
 </head>
-<body>
-  <div id="view">
+<body class="app">
+  <div id="view" class="stage">
     <canvas id="c"></canvas>
   </div>
 
-  <div id="panel">
+  <div id="panel" class="panel">
     <div class="mono">GLSL Player</div>
 
     <label for="shaderSelect">Shader</label>
@@ -76,6 +76,7 @@
     <div id="errors" class="err"></div>
 
     <div class="footer">
+      <a href="../">All projects</a><br />
       <a href="https://github.com/benwaar/art/tree/main/shaders" target="_blank" rel="noopener">View source on GitHub</a>
     </div>
   </div>
