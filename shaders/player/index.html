@@ -27,6 +27,12 @@
     link.rel = 'stylesheet';
     link.href = repoBase + 'assets/player.css';
 
+    const icon = document.createElement('link');
+    icon.rel = 'icon';
+    icon.type = 'image/svg+xml';
+    icon.href = inPlayerDir ? '../../favicon.svg' : '../favicon.svg';
+    document.head.appendChild(icon);
+
     link.onload = () => {
       document.body.classList.add('player-shell-ready');
       window.dispatchEvent(new Event('player-shell-ready'));
