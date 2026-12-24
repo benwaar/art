@@ -36,8 +36,11 @@ if [ -d compute/wasm/pkg-simd ]; then
   cp compute/wasm/pkg-simd/*.js compute/wasm/pkg-simd/*.wasm "$out/compute/wasm/pkg-simd/"
 fi
 
-cp site/styles.css site/ui.css "$out/"
+mkdir -p "$out/site"
+cp site/styles.css site/ui.css "$out/site/"
+cp site/favicon.svg "$out/site/favicon.svg"
 cp site/favicon.svg "$out/favicon.svg"
+cp site/styles.css site/ui.css "$out/"
 cp site/ui.css "$out/shaders/assets/"  # player.css imports it
 cp site/index.html "$out/index.html"
 touch "$out/.nojekyll"
