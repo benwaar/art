@@ -124,3 +124,25 @@ Previous timings (without warmup) showed Workers at 47ms on Natural Noise — 2.
 - Times measured with `performance.now()` around the render call only (excludes image loading and setup)
 - Table benchmark: typed arrays (Float64Array, Int32Array, Uint8Array) generated from seeded PRNG for reproducibility
 - Tested in Chrome on macOS (Apple Silicon)
+
+## How our findings compare to published research
+
+Our results align with published benchmarks across all major findings. Two results appear novel.
+
+### Confirmed by others
+
+**WASM slower than JS on allocation-heavy work.** The Wasm Docs article "When Porting to Wasm Makes Code Slower" explains the mechanism: WASM ships its own heap allocator (`dlmalloc`), which is slower than V8's optimised GC for frequent small allocations. Our Refract result (WASM 7045ms vs JS 5053ms) is a textbook case — per-pixel Fourier encoding and layer activation arrays hit this exact pattern.
+
+**WASM wins on tight numeric loops.** The same article names "predictable performance, 64-bit integers, SIMD, manual memory layout" as WASM's advantages. Our table sort (pre-allocated typed arrays, comparison loop, no allocation) is exactly the workload pattern they describe.
+
+**GPU advantage depends on workload shape.** Federico Calò's WebGPU/WebGL/WASM comparison concludes "the comparison that makes sense is not 'which is faster' but 'for which shape of computation.'" GPU loses when data is small or when each dispatch pass carries overhead that dominates the actual compute — exactly our bitonic sort observation (fastest sort at 20.8ms, but 171 sequential dispatch passes).
+
+**Warmup matters enormously.** SIMD benchmarking literature warns "the first few samples are wild" and prescribes warming up until timings flatten. Our Workers going from 47ms (cold) to 13.9ms (warm) on Natural Noise is a textbook example of accidentally measuring the JIT baseline tier instead of optimised code.
+
+**SIMD speedup is modest and workload-dependent.** Published benchmarks show ~2.6x on element-wise operations at 1M elements. Our heatmap sees ~1.3x (20ms → 15ms) — likely memory-bound at 1M rows, where the bottleneck is reading Float64Array values from RAM rather than computing on them.
+
+### Novel findings
+
+**K-way merge kills parallel sort in the browser.** Worker-parallelised sort is slower than single-threaded WASM sort even at 1M rows (WASM+Workers 86.5ms vs WASM 39.4ms). The k-way merge phase — comparing heads across all worker chunks for every element — costs more than the parallelism saves. This is well-understood in HPC literature (merge-based parallel sort needs O(N) merge work regardless of thread count), but we haven't found it demonstrated in a browser Worker benchmark. Most web Worker benchmarks test embarrassingly parallel tasks (image filters, ray tracing) where coordination cost is trivial. Sorting exposes the coordination overhead that those benchmarks hide.
+
+**GPU worst-in-class on sequential-per-group algorithms.** Our GPU topN (23.7ms) is 8.5x slower than WASM topN (2.8ms). The min-heap-per-category algorithm is inherently sequential within each category — the heap invariant requires ordered insertion. GPU's SIMT model can parallelise across categories but not within them, and 50 categories is far too few to saturate the GPU. Few browser benchmarks mix GPU-friendly algorithms (sort, filter, heatmap) with GPU-hostile ones (topN, running total) in the same suite. Testing both together reveals that **a workload's slowest algorithm determines whether GPU is viable**, not its fastest.
