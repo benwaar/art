@@ -342,13 +342,13 @@ import { generateTypedData } from './mock-data.js';
 import * as cpuAlgos from './table-algos.js';
 
 const TABLE_ENGINES = [
-  { id: 'cpu',              label: 'CPU (JS)' },
+  { id: 'cpu',              label: 'CPU (JS)', na: 'N/A — synchronous CPU blocks the main thread; use Workers' },
   { id: 'workers',          label: 'Web Workers' },
   { id: 'wasm',             label: 'WASM (Rust)' },
   { id: 'wasm-workers',     label: 'WASM + Workers' },
   { id: 'wasm-simd',        label: 'WASM + SIMD' },
   { id: 'wasm-simd-workers',label: 'WASM + SIMD + Workers' },
-  { id: 'gl',               label: 'WebGL2 (fragment)', na: true },
+  { id: 'gl',               label: 'WebGL2 (fragment)', na: 'N/A — fragment shaders aren\'t designed for tabular data' },
   { id: 'gpu',              label: 'WebGPU (compute)' },
 ];
 
@@ -364,7 +364,7 @@ function buildTableGrid() {
     slot.className = 'bench-slot';
     slot.id = `tb-slot-${e.id}`;
     if (e.na) {
-      slot.innerHTML = `<h3>${e.label}</h3><div class="result-box na">N/A — fragment shaders aren't designed for tabular data</div>`;
+      slot.innerHTML = `<h3>${e.label}</h3><div class="result-box na">${e.na}</div>`;
     } else {
       slot.innerHTML = `<h3>${e.label}</h3><div class="result-box" id="tb-res-${e.id}">Click Benchmark all</div>`;
     }
@@ -379,13 +379,23 @@ function showTableResult(engineId, algoResults) {
   if (!box) return;
   box.className = 'result-box done';
   if (currentAlgo === 'overall') {
-    const total = Object.values(algoResults).reduce((s, v) => s + v.ms, 0);
-    box.innerHTML = `<span class="time">${total.toFixed(1)} ms</span>`
-      + Object.entries(algoResults).map(([k, v]) => `<span class="detail">${k}: ${v.ms.toFixed(1)} ms</span>`).join('');
+    const entries = Object.entries(algoResults);
+    const ok = entries.filter(([, v]) => v.ms >= 0);
+    const errs = entries.length - ok.length;
+    const total = ok.reduce((s, [, v]) => s + v.ms, 0);
+    const header = errs
+      ? `<span class="time">${total.toFixed(1)} ms</span><span class="detail err">${errs} failed</span>`
+      : `<span class="time">${total.toFixed(1)} ms</span>`;
+    box.innerHTML = header
+      + entries.map(([k, v]) => v.ms >= 0
+        ? `<span class="detail">${k}: ${v.ms.toFixed(1)} ms</span>`
+        : `<span class="detail err">${k}: ERR</span>`).join('');
   } else {
     const r = algoResults[currentAlgo];
     if (r) {
-      box.innerHTML = `<span class="time">${r.ms.toFixed(1)} ms</span><span class="detail">${currentAlgo}</span>`;
+      box.innerHTML = r.ms >= 0
+        ? `<span class="time">${r.ms.toFixed(1)} ms</span><span class="detail">${currentAlgo}</span>`
+        : `<span class="time err">ERR</span><span class="detail">${r.error || currentAlgo}</span>`;
     }
   }
 }
@@ -475,12 +485,12 @@ async function runTableEngine(engineId, engine) {
 
 async function initTableEngines() {
   const loaders = {
-    // workers: () => import('./table-workers.js'),
+    workers: () => import('./table-workers.js'),
     wasm:    () => import('./table-wasm.js'),
-    // 'wasm-workers': () => import('./table-wasm-workers.js'),
-    // 'wasm-simd':    () => import('./table-wasm-simd.js'),
-    // 'wasm-simd-workers': () => import('./table-wasm-simd-workers.js'),
-    // gpu: () => import('./table-gpu.js'),
+    'wasm-workers': () => import('./table-wasm-workers.js'),
+    'wasm-simd':    () => import('./table-wasm-simd.js'),
+    'wasm-simd-workers': () => import('./table-wasm-simd-workers.js'),
+    gpu: () => import('./table-gpu.js'),
   };
   for (const [id, loader] of Object.entries(loaders)) {
     try {
@@ -526,7 +536,6 @@ async function benchmarkAllTable() {
   }
   await ensureTableData();
 
-  await runTableCPU(); await settle();
   for (const e of TABLE_ENGINES) {
     if (e.na || e.id === 'cpu') continue;
     await runTableEngine(e.id, tableEngines[e.id]); await settle();

@@ -579,30 +579,7 @@ pub fn table_multi_agg(
 pub fn table_running_total(amounts: &[f64], dates: &[i32]) -> Vec<f64> {
     let n = amounts.len();
     let mut indices: Vec<usize> = (0..n).collect();
-
-    if n > 1 {
-        // Iterative quicksort on indices keyed by dates[idx]
-        let mut stack: Vec<(usize, usize)> = Vec::with_capacity(64);
-        stack.push((0, n - 1));
-
-        while let Some((lo, hi)) = stack.pop() {
-            if lo >= hi { continue; }
-            let pivot_val = dates[indices[(lo + hi) / 2]];
-            let mut l = lo;
-            let mut r = hi;
-            loop {
-                while dates[indices[l]] < pivot_val { l += 1; }
-                while dates[indices[r]] > pivot_val { r -= 1; }
-                if l >= r { break; }
-                indices.swap(l, r);
-                l += 1;
-                if r == 0 { break; }
-                r -= 1;
-            }
-            if lo < r  { stack.push((lo, r)); }
-            if l  < hi { stack.push((l, hi)); }
-        }
-    }
+    indices.sort_unstable_by_key(|&i| dates[i]);
 
     let mut cum = Vec::with_capacity(n);
     let mut running = 0.0f64;

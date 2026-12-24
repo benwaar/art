@@ -258,12 +258,14 @@ export async function multiAgg(categories, regions, amounts, prices, scores, num
  */
 export async function runningTotal(amounts, dates) {
   const pool = getPool();
+  const amtCopy = amounts.slice();
+  const datCopy = dates.slice();
   const r = await dispatch(pool[0], {
     type:    'runningTotal',
     wasmPkg: WASM_PKG,
-    amounts,
-    dates,
-  }, [amounts.buffer, dates.buffer]);
+    amounts: amtCopy,
+    dates:   datCopy,
+  }, [amtCopy.buffer, datCopy.buffer]);
   return r.cumSums;
 }
 

@@ -115,8 +115,8 @@ struct Params { n: u32, _p0: u32, _p1: u32, _p2: u32 }
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   if (i >= p.n) { return; }
-  let pass = amounts[i] > 500.0 && scores[i] > 50.0 && flags[i] == 1 && ratings[i] >= 3;
-  out[i] = select(0u, 1u, pass);
+  let keep = amounts[i] > 500.0 && scores[i] > 50.0 && flags[i] == 1 && ratings[i] >= 3;
+  out[i] = select(0u, 1u, keep);
 }
 `;
 
