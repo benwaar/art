@@ -13,88 +13,70 @@
         gap: 1rem;
         padding: 1rem;
       }
-      .canvas-slot {
-        position: relative;
-      }
-      .canvas-slot canvas {
-        width: 100%;
-        height: auto;
-        display: block;
-        border-radius: 4px;
-      }
-      .canvas-slot h3 {
-        margin: 0 0 0.25rem;
-        font-size: 0.9rem;
-      }
-      .controls {
-        padding: 1rem;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        align-items: center;
-      }
+      .canvas-slot { position: relative; }
+      .canvas-slot canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
+      .canvas-slot h3 { margin: 0 0 0.25rem; font-size: 0.9rem; }
+      .controls { padding: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
       .controls label { font-size: 0.85rem; }
       .unsupported {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 200px;
-        color: var(--ui-muted, #888);
-        font-style: italic;
+        display: flex; align-items: center; justify-content: center;
+        min-height: 200px; color: var(--ui-muted, #888); font-style: italic;
       }
+      .effect-section { display: none; }
+      .effect-section.active { display: block; }
+      .effect-tabs { padding: 1rem 1rem 0; display: flex; gap: 0.5rem; }
+      .effect-tabs button {
+        padding: 0.5rem 1rem; border: 1px solid var(--ui-border, #444);
+        border-radius: 4px; background: transparent; color: inherit; cursor: pointer;
+      }
+      .effect-tabs button.active { background: var(--ui-accent, #4466aa); border-color: var(--ui-accent, #4466aa); }
     </style>
   </head>
   <body>
     <h1 style="padding: 1rem 1rem 0">Compute testbed</h1>
     <p style="padding: 0 1rem; max-width: 50rem; color: var(--ui-muted, #888)">
-      Same effect — greyscale, transfer function, palette lookup — rendered eight ways.
-      Compare visual output and render time.
+      Same effect rendered eight ways. Compare visual output and render time.
     </p>
-    <div class="controls">
-      <label>Transfer: <select id="tfn">
-        <option>gentle-s</option><option>linear</option><option>wave</option>
-        <option>posterize</option><option>contrast</option><option>invert-s</option><option>sigmoid</option>
-      </select></label>
-      <label>Bands: <input id="bands" type="range" min="2" max="24" value="10" /></label>
-      <label>Steepness: <input id="steepness" type="range" min="1" max="20" value="4" step="0.5" /></label>
-      <label>Cycles: <input id="cycles" type="range" min="0.5" max="8" value="2" step="0.5" /></label>
-      <label>Gamma: <input id="gamma" type="range" min="0.1" max="3" value="0.6" step="0.1" /></label>
-      <button id="run">Render all</button>
+
+    <div class="effect-tabs">
+      <button class="active" data-effect="noise">Natural Noise</button>
+      <button data-effect="refract">Refract</button>
     </div>
-    <div class="canvases">
-      <div class="canvas-slot" id="slot-cpu">
-        <h3>CPU (JS)</h3>
-        <canvas id="c-cpu"></canvas>
+
+    <!-- Natural Noise section -->
+    <div class="effect-section active" id="section-noise">
+      <div class="controls">
+        <label>Transfer: <select id="tfn">
+          <option>gentle-s</option><option>linear</option><option>wave</option>
+          <option>posterize</option><option>contrast</option><option>invert-s</option><option>sigmoid</option>
+        </select></label>
+        <label>Bands: <input id="bands" type="range" min="2" max="24" value="10" /></label>
+        <label>Steepness: <input id="steepness" type="range" min="1" max="20" value="4" step="0.5" /></label>
+        <label>Cycles: <input id="cycles" type="range" min="0.5" max="8" value="2" step="0.5" /></label>
+        <label>Gamma: <input id="gamma" type="range" min="0.1" max="3" value="0.6" step="0.1" /></label>
+        <button id="run-noise">Render all</button>
       </div>
-      <div class="canvas-slot" id="slot-workers">
-        <h3>Web Workers</h3>
-        <canvas id="c-workers"></canvas>
-      </div>
-      <div class="canvas-slot" id="slot-wasm">
-        <h3>WASM (Rust)</h3>
-        <canvas id="c-wasm"></canvas>
-      </div>
-      <div class="canvas-slot" id="slot-wasm-workers">
-        <h3>WASM + Workers</h3>
-        <canvas id="c-wasm-workers"></canvas>
-      </div>
-      <div class="canvas-slot" id="slot-wasm-simd">
-        <h3>WASM + SIMD</h3>
-        <canvas id="c-wasm-simd"></canvas>
-      </div>
-      <div class="canvas-slot" id="slot-wasm-simd-workers">
-        <h3>WASM + SIMD + Workers</h3>
-        <canvas id="c-wasm-simd-workers"></canvas>
-      </div>
-      <div class="canvas-slot" id="slot-gl">
-        <h3>WebGL2 (fragment shader)</h3>
-        <canvas id="c-gl"></canvas>
-      </div>
-      <div class="canvas-slot" id="slot-gpu">
-        <h3>WebGPU (compute shader)</h3>
-        <canvas id="c-gpu"></canvas>
-      </div>
+      <div class="canvases" id="grid-noise"></div>
     </div>
+
+    <!-- Refract section -->
+    <div class="effect-section" id="section-refract">
+      <div class="controls">
+        <label>Photo: <select id="r-photo">
+          <option>abertawe</option><option>monet</option><option>earthrise</option>
+          <option>wave</option><option>bluemarble</option><option>forest</option><option>city</option>
+        </select></label>
+        <label>Style: <select id="r-style">
+          <option value="rothko-smooth">rothko</option>
+          <option value="turner">turner</option>
+          <option value="newman">newman</option>
+          <option value="neon-calm">neon</option>
+        </select></label>
+        <button id="run-refract">Render all</button>
+      </div>
+      <div class="canvases" id="grid-refract"></div>
+    </div>
+
     <script type="module" src="testbed.js"></script>
   </body>
 </html>

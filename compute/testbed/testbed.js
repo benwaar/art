@@ -1,22 +1,51 @@
-// compute/testbed/testbed.js — wires all 8 renderers on the same image.
+// compute/testbed/testbed.js — wires all 8 renderers for both effects.
 import { renderCPU } from './baseline-cpu.js';
 import { timeSync, renderBadge } from '../timing.js';
 
 const $ = (id) => document.getElementById(id);
 
-const cpuCanvas = $('c-cpu');
-const workersCanvas = $('c-workers');
-const wasmCanvas = $('c-wasm');
-const wasmWorkersCanvas = $('c-wasm-workers');
-const wasmSimdCanvas = $('c-wasm-simd');
-const wasmSimdWorkersCanvas = $('c-wasm-simd-workers');
-const glCanvas = $('c-gl');
-const gpuCanvas = $('c-gpu');
+const ENGINES = [
+  { id: 'cpu',              label: 'CPU (JS)' },
+  { id: 'workers',          label: 'Web Workers' },
+  { id: 'wasm',             label: 'WASM (Rust)' },
+  { id: 'wasm-workers',     label: 'WASM + Workers' },
+  { id: 'wasm-simd',        label: 'WASM + SIMD' },
+  { id: 'wasm-simd-workers',label: 'WASM + SIMD + Workers' },
+  { id: 'gl',               label: 'WebGL2 (fragment shader)' },
+  { id: 'gpu',              label: 'WebGPU (compute shader)' },
+];
 
-let sourceImageData = null;
-let sourceCanvas = null;
+function buildGrid(containerId, prefix) {
+  const grid = $(containerId);
+  for (const e of ENGINES) {
+    const slot = document.createElement('div');
+    slot.className = 'canvas-slot';
+    slot.id = `${prefix}-slot-${e.id}`;
+    slot.innerHTML = `<h3>${e.label}</h3><canvas id="${prefix}-c-${e.id}"></canvas>`;
+    grid.appendChild(slot);
+  }
+}
 
-function getParams() {
+buildGrid('grid-noise', 'nn');
+buildGrid('grid-refract', 'rf');
+
+// ==== Tab switching ====
+
+const tabs = document.querySelectorAll('.effect-tabs button');
+tabs.forEach(btn => btn.addEventListener('click', () => {
+  tabs.forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.effect-section').forEach(s => s.classList.remove('active'));
+  $(`section-${btn.dataset.effect}`).classList.add('active');
+}));
+
+// ==== Natural Noise ====
+
+let nnSourceImageData = null;
+let nnSourceCanvas = null;
+const nnRenderers = {};
+
+function getNoiseParams() {
   return {
     transferFn: $('tfn').value,
     bands: Number($('bands').value),
@@ -26,320 +55,288 @@ function getParams() {
   };
 }
 
-// --- CPU renderer ---
-
-function runCPU() {
-  if (!sourceImageData) return;
-  const { ms, result } = timeSync(() => renderCPU(sourceImageData, getParams()));
-  cpuCanvas.width = result.width;
-  cpuCanvas.height = result.height;
-  cpuCanvas.getContext('2d').putImageData(result, 0, 0);
-  renderBadge($('slot-cpu'), ms, 'CPU');
+async function loadNoiseImage() {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = '../../natural-noise/code/img1.png'; });
+  nnSourceCanvas = document.createElement('canvas');
+  nnSourceCanvas.width = img.width; nnSourceCanvas.height = img.height;
+  const ctx = nnSourceCanvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  nnSourceImageData = ctx.getImageData(0, 0, img.width, img.height);
 }
 
-// --- ImageData-based renderers (Workers, WASM variants) ---
-
-let workersRenderer = null;
-let wasmRenderer = null;
-let wasmWorkersRenderer = null;
-let wasmSimdRenderer = null;
-let wasmSimdWorkersRenderer = null;
-
-async function initImageDataRenderers() {
-  try { workersRenderer = await import('../../natural-noise/code/nn-renderer-workers.js'); } catch (e) { $('slot-workers').innerHTML += `<div class="unsupported">${e.message}</div>`; }
-  try { wasmRenderer = await import('../../natural-noise/code/nn-renderer-wasm.js'); } catch (e) { $('slot-wasm').innerHTML += `<div class="unsupported">${e.message}</div>`; }
-  try { wasmWorkersRenderer = await import('../../natural-noise/code/nn-renderer-wasm-workers.js'); } catch (e) { $('slot-wasm-workers').innerHTML += `<div class="unsupported">${e.message}</div>`; }
-  try { wasmSimdRenderer = await import('../../natural-noise/code/nn-renderer-wasm-simd.js'); } catch (e) { $('slot-wasm-simd').innerHTML += `<div class="unsupported">${e.message}</div>`; }
-  try { wasmSimdWorkersRenderer = await import('../../natural-noise/code/nn-renderer-wasm-simd-workers.js'); } catch (e) { $('slot-wasm-simd-workers').innerHTML += `<div class="unsupported">${e.message}</div>`; }
-}
-
-async function runImageDataRenderer(renderer, canvas, slotId, label) {
-  if (!renderer || !sourceImageData) return;
-  const t0 = performance.now();
-  const result = await renderer.render(sourceImageData, getParams());
-  const ms = performance.now() - t0;
-  canvas.width = result.width; canvas.height = result.height;
-  canvas.getContext('2d').putImageData(result, 0, 0);
-  renderBadge($(slotId), ms, label);
-}
-
-// --- WebGL2 renderer (placeholder until phase 1a) ---
-
-let glRenderer = null;
-
-async function initGL() {
-  try {
-    const { initGL: init, compileProgram, createQuad, textureFromImage, drawQuad, setUniforms, bindTexture, PASSTHROUGH_VERT } = await import('../gl.js');
-    const gl = init(glCanvas);
-
-    const fragSrc = `#version 300 es
-precision highp float;
-in vec2 vUV;
-out vec4 fragColor;
-
-uniform sampler2D uTexture;
-uniform int uBands;
-uniform int uTransferFn;
-uniform float uSteepness;
-uniform float uCycles;
-uniform float uGamma;
-uniform vec3 uPalette[8];
-
-float applyTransfer(float x) {
-  if (uTransferFn == 0) return x; // linear
-  if (uTransferFn == 1) return 1.0 / (1.0 + exp(-uSteepness * (x - 0.5))); // gentle-s
-  if (uTransferFn == 2) return (sin(x * 3.14159265 * uCycles) + 1.0) / 2.0; // wave
-  if (uTransferFn == 3) return floor(x * float(uBands)) / float(uBands); // posterize
-  if (uTransferFn == 4) return pow(x, uGamma); // contrast
-  if (uTransferFn == 5) { // invert-s
-    float inv = 1.0 - x;
-    return 1.0 / (1.0 + exp(-uSteepness * (inv - 0.5)));
+async function initNoiseRenderers() {
+  const loaders = {
+    workers: () => import('../../natural-noise/code/nn-renderer-workers.js'),
+    wasm:    () => import('../../natural-noise/code/nn-renderer-wasm.js'),
+    'wasm-workers': () => import('../../natural-noise/code/nn-renderer-wasm-workers.js'),
+    'wasm-simd':    () => import('../../natural-noise/code/nn-renderer-wasm-simd.js'),
+    'wasm-simd-workers': () => import('../../natural-noise/code/nn-renderer-wasm-simd-workers.js'),
+  };
+  for (const [id, loader] of Object.entries(loaders)) {
+    try { nnRenderers[id] = await loader(); } catch (e) { $(`nn-slot-${id}`).innerHTML += `<div class="unsupported">${e.message}</div>`; }
   }
-  if (uTransferFn == 6) return 1.0 / (1.0 + exp(-uSteepness * (x - 0.5))); // sigmoid
-  return x;
 }
 
-void main() {
-  vec4 texel = texture(uTexture, vUV);
-  float gray = 0.299 * texel.r + 0.587 * texel.g + 0.114 * texel.b;
-  float v = applyTransfer(gray);
-  int band = int(min(float(uBands - 1), floor(v * float(uBands))));
-  int idx = band - (band / 8) * 8; // band % 8
-  fragColor = vec4(uPalette[idx], 1.0);
-}
-`;
+const TFN_MAP = { linear: 0, 'gentle-s': 1, wave: 2, posterize: 3, contrast: 4, 'invert-s': 5, sigmoid: 6 };
 
+async function initNoiseGL() {
+  try {
+    const { initGL: init, compileProgram, createQuad, drawQuad, textureFromImage, setUniforms, bindTexture, PASSTHROUGH_VERT } = await import('../gl.js');
+    const canvas = $('nn-c-gl');
+    const gl = init(canvas);
+    const fragSrc = await fetch('../../natural-noise/code/natural-noise.frag').then(r => r.text());
     const program = compileProgram(gl, PASSTHROUGH_VERT, fragSrc);
     const quad = createQuad(gl, program);
-
-    // Set palette uniform
     gl.useProgram(program);
-    const palette = [
-      0x68/255, 0x43/255, 0x43/255,
-      0x35/255, 0x23/255, 0x1a/255,
-      0x9c/255, 0x84/255, 0x58/255,
-      0x03/255, 0x6c/255, 0x44/255,
-      0x22/255, 0x27/255, 0x45/255,
-      0x01/255, 0x4f/255, 0xcd/255,
-      0x73/255, 0x3e/255, 0x3d/255,
-      0xf3/255, 0x65/255, 0x1b/255,
-    ];
+    const palette = [0x68/255,0x43/255,0x43/255, 0x35/255,0x23/255,0x1a/255, 0x9c/255,0x84/255,0x58/255, 0x03/255,0x6c/255,0x44/255, 0x22/255,0x27/255,0x45/255, 0x01/255,0x4f/255,0xcd/255, 0x73/255,0x3e/255,0x3d/255, 0xf3/255,0x65/255,0x1b/255];
     for (let i = 0; i < 8; i++) {
       const loc = gl.getUniformLocation(program, `uPalette[${i}]`);
       if (loc) gl.uniform3f(loc, palette[i*3], palette[i*3+1], palette[i*3+2]);
     }
-
-    glRenderer = { gl, program, quad, textureFromImage, drawQuad, setUniforms, bindTexture };
-  } catch (e) {
-    $('slot-gl').innerHTML = `<h3>WebGL2 (fragment shader)</h3><div class="unsupported">${e.message}</div>`;
-  }
+    nnRenderers.gl = { gl, program, quad, drawQuad, setUniforms, bindTexture, textureFromImage };
+  } catch (e) { $('nn-slot-gl').innerHTML += `<div class="unsupported">${e.message}</div>`; }
 }
 
-const TFN_MAP = { 'linear': 0, 'gentle-s': 1, 'wave': 2, 'posterize': 3, 'contrast': 4, 'invert-s': 5, 'sigmoid': 6 };
-
-function runGL() {
-  if (!glRenderer || !sourceImageData) return;
-  const { gl, program, quad, drawQuad, setUniforms, bindTexture } = glRenderer;
-  const params = getParams();
-
-  glCanvas.width = sourceImageData.width;
-  glCanvas.height = sourceImageData.height;
-  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-
-  // Upload original source image as texture
-  const tex = glRenderer.textureFromImage(gl, sourceCanvas, { filter: 'nearest' });
-
-  const t0 = performance.now();
-  setUniforms(gl, program, {
-    uBands: { int: params.bands },
-    uTransferFn: { int: TFN_MAP[params.transferFn] ?? 0 },
-    uSteepness: params.steepness,
-    uCycles: params.cycles,
-    uGamma: params.gamma,
-  });
-  bindTexture(gl, tex, 0);
-  gl.useProgram(program);
-  gl.uniform1i(gl.getUniformLocation(program, 'uTexture'), 0);
-  drawQuad(gl, program, quad);
-  gl.finish();
-  const ms = performance.now() - t0;
-
-  gl.deleteTexture(tex);
-  renderBadge($('slot-gl'), ms, 'GL');
-}
-
-// --- WebGPU renderer (placeholder until phase 1b) ---
-
-let gpuRenderer = null;
-
-async function initGPU() {
+async function initNoiseGPU() {
   try {
     if (!navigator.gpu) throw new Error('WebGPU not supported');
-    const { initGPU: init, createComputePipeline, createTextureFromImage: createTex,
-            createStorageTexture, createUniformBuffer, updateUniformBuffer,
-            dispatch: gpuDispatch, copyToCanvas } = await import('../gpu.js');
-
-    const { device, context, format } = await init(gpuCanvas);
-
-    const wgslSource = `
-struct Params {
-  bands: u32,
-  transfer_fn: u32,
-  steepness: f32,
-  cycles: f32,
-  gamma: f32,
+    const { initGPU: init, createComputePipeline, createStorageTexture, createUniformBuffer, dispatch: gpuDispatch, copyToCanvas } = await import('../gpu.js');
+    const canvas = $('nn-c-gpu');
+    const { device, context, format } = await init(canvas);
+    const wgslSrc = await fetch('../../natural-noise/code/natural-noise.wgsl').then(r => r.text());
+    const pipeline = await createComputePipeline(device, wgslSrc);
+    nnRenderers.gpu = { device, context, format, pipeline, createStorageTexture, createUniformBuffer, gpuDispatch, copyToCanvas };
+  } catch (e) { $('nn-slot-gpu').innerHTML += `<div class="unsupported">${e.message}</div>`; }
 }
 
-@group(0) @binding(0) var inputTex: texture_2d<f32>;
-@group(0) @binding(1) var outputTex: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(2) var<uniform> params: Params;
-
-const palette = array<vec3<f32>, 8>(
-  vec3<f32>(0.408, 0.263, 0.263),
-  vec3<f32>(0.208, 0.137, 0.102),
-  vec3<f32>(0.612, 0.518, 0.345),
-  vec3<f32>(0.012, 0.424, 0.267),
-  vec3<f32>(0.133, 0.153, 0.271),
-  vec3<f32>(0.004, 0.310, 0.804),
-  vec3<f32>(0.451, 0.243, 0.239),
-  vec3<f32>(0.953, 0.396, 0.106),
-);
-
-fn apply_transfer(x: f32) -> f32 {
-  let tf = params.transfer_fn;
-  if (tf == 0u) { return x; } // linear
-  if (tf == 1u) { return 1.0 / (1.0 + exp(-params.steepness * (x - 0.5))); } // gentle-s
-  if (tf == 2u) { return (sin(x * 3.14159265 * params.cycles) + 1.0) / 2.0; } // wave
-  if (tf == 3u) { return floor(x * f32(params.bands)) / f32(params.bands); } // posterize
-  if (tf == 4u) { return pow(x, params.gamma); } // contrast
-  if (tf == 5u) { // invert-s
-    let inv = 1.0 - x;
-    return 1.0 / (1.0 + exp(-params.steepness * (inv - 0.5)));
-  }
-  if (tf == 6u) { return 1.0 / (1.0 + exp(-params.steepness * (x - 0.5))); } // sigmoid
-  return x;
+function runNoiseCPU() {
+  if (!nnSourceImageData) return;
+  const { ms, result } = timeSync(() => renderCPU(nnSourceImageData, getNoiseParams()));
+  const c = $('nn-c-cpu'); c.width = result.width; c.height = result.height;
+  c.getContext('2d').putImageData(result, 0, 0);
+  renderBadge($('nn-slot-cpu'), ms, 'CPU');
 }
 
-@compute @workgroup_size(8, 8)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let dims = textureDimensions(inputTex);
-  if (gid.x >= dims.x || gid.y >= dims.y) { return; }
-
-  let texel = textureLoad(inputTex, vec2<i32>(i32(gid.x), i32(gid.y)), 0);
-  let gray = 0.299 * texel.r + 0.587 * texel.g + 0.114 * texel.b;
-  let v = apply_transfer(gray);
-  let band = u32(min(f32(params.bands - 1u), floor(v * f32(params.bands))));
-  let idx = band % 8u;
-  let color = palette[idx];
-  textureStore(outputTex, vec2<i32>(i32(gid.x), i32(gid.y)), vec4<f32>(color, 1.0));
-}
-`;
-
-    const pipeline = await createComputePipeline(device, wgslSource);
-
-    gpuRenderer = { device, context, format, pipeline, createTex, createStorageTexture,
-                    createUniformBuffer, updateUniformBuffer, gpuDispatch, copyToCanvas };
-  } catch (e) {
-    $('slot-gpu').innerHTML = `<h3>WebGPU (compute shader)</h3><div class="unsupported">${e.message}</div>`;
-  }
-}
-
-async function runGPU() {
-  if (!gpuRenderer || !sourceImageData) return;
-  const { device, context, pipeline, createStorageTexture, createUniformBuffer,
-          gpuDispatch, copyToCanvas } = gpuRenderer;
-  const params = getParams();
-  const w = sourceImageData.width, h = sourceImageData.height;
-
-  gpuCanvas.width = w;
-  gpuCanvas.height = h;
-  context.configure({ device, format: gpuRenderer.format, alphaMode: 'premultiplied' });
-
-  // Upload source image
-  const inputTex = device.createTexture({
-    size: [w, h],
-    format: 'rgba8unorm',
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-  });
-  device.queue.writeTexture(
-    { texture: inputTex },
-    sourceImageData.data,
-    { bytesPerRow: w * 4, rowsPerImage: h },
-    [w, h],
-  );
-
-  const outputTex = createStorageTexture(device, w, h);
-
-  const paramsData = new ArrayBuffer(32);
-  const paramsView = new DataView(paramsData);
-  paramsView.setUint32(0, params.bands, true);
-  paramsView.setUint32(4, TFN_MAP[params.transferFn] ?? 0, true);
-  paramsView.setFloat32(8, params.steepness, true);
-  paramsView.setFloat32(12, params.cycles, true);
-  paramsView.setFloat32(16, params.gamma, true);
-  const uniformBuf = createUniformBuffer(device, new Uint8Array(paramsData));
-
-  const bindGroup = device.createBindGroup({
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: inputTex.createView() },
-      { binding: 1, resource: outputTex.createView() },
-      { binding: 2, resource: { buffer: uniformBuf } },
-    ],
-  });
-
+async function runNoiseImageData(id, label) {
+  const r = nnRenderers[id]; if (!r || !nnSourceImageData) return;
   const t0 = performance.now();
-  gpuDispatch(device, pipeline, bindGroup, [Math.ceil(w / 8), Math.ceil(h / 8)]);
+  const result = await r.render(nnSourceImageData, getNoiseParams());
+  const ms = performance.now() - t0;
+  const c = $(`nn-c-${id}`); c.width = result.width; c.height = result.height;
+  c.getContext('2d').putImageData(result, 0, 0);
+  renderBadge($(`nn-slot-${id}`), ms, label);
+}
+
+function runNoiseGL() {
+  const r = nnRenderers.gl; if (!r || !nnSourceImageData) return;
+  const { gl, program, quad, drawQuad, setUniforms, bindTexture, textureFromImage } = r;
+  const c = $('nn-c-gl'); c.width = nnSourceImageData.width; c.height = nnSourceImageData.height;
+  gl.viewport(0, 0, c.width, c.height);
+  const tex = textureFromImage(gl, nnSourceCanvas, { filter: 'nearest' });
+  const t0 = performance.now();
+  const p = getNoiseParams();
+  setUniforms(gl, program, { uBands: { int: p.bands }, uTransferFn: { int: TFN_MAP[p.transferFn] ?? 0 }, uSteepness: p.steepness, uCycles: p.cycles, uGamma: p.gamma });
+  bindTexture(gl, tex, 0);
+  gl.useProgram(program); gl.uniform1i(gl.getUniformLocation(program, 'uTexture'), 0);
+  drawQuad(gl, program, quad); gl.finish();
+  const ms = performance.now() - t0;
+  gl.deleteTexture(tex);
+  renderBadge($('nn-slot-gl'), ms, 'GL');
+}
+
+async function runNoiseGPU() {
+  const r = nnRenderers.gpu; if (!r || !nnSourceImageData) return;
+  const { device, context, format, pipeline, createStorageTexture, createUniformBuffer, gpuDispatch, copyToCanvas } = r;
+  const w = nnSourceImageData.width, h = nnSourceImageData.height;
+  const c = $('nn-c-gpu'); c.width = w; c.height = h;
+  context.configure({ device, format, alphaMode: 'premultiplied' });
+  const inputTex = device.createTexture({ size: [w, h], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  device.queue.writeTexture({ texture: inputTex }, nnSourceImageData.data, { bytesPerRow: w * 4 }, [w, h]);
+  const outputTex = createStorageTexture(device, w, h);
+  const p = getNoiseParams();
+  const buf = new ArrayBuffer(32); const dv = new DataView(buf);
+  dv.setUint32(0, p.bands, true); dv.setUint32(4, TFN_MAP[p.transferFn] ?? 0, true);
+  dv.setFloat32(8, p.steepness, true); dv.setFloat32(12, p.cycles, true); dv.setFloat32(16, p.gamma, true);
+  const uniformBuf = createUniformBuffer(device, new Uint8Array(buf));
+  const bg = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: inputTex.createView() }, { binding: 1, resource: outputTex.createView() }, { binding: 2, resource: { buffer: uniformBuf } },
+  ]});
+  const t0 = performance.now();
+  gpuDispatch(device, pipeline, bg, [Math.ceil(w/8), Math.ceil(h/8)]);
   copyToCanvas(device, context, outputTex, w, h);
   await device.queue.onSubmittedWorkDone();
   const ms = performance.now() - t0;
-
-  inputTex.destroy();
-  outputTex.destroy();
-  uniformBuf.destroy();
-  renderBadge($('slot-gpu'), ms, 'GPU');
+  inputTex.destroy(); outputTex.destroy(); uniformBuf.destroy();
+  renderBadge($('nn-slot-gpu'), ms, 'GPU');
 }
 
-// --- Main ---
-
-async function loadTestImage() {
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  await new Promise((resolve, reject) => {
-    img.onload = resolve;
-    img.onerror = reject;
-    img.src = '../../natural-noise/code/img1.png';
-  });
-  sourceCanvas = document.createElement('canvas');
-  sourceCanvas.width = img.width;
-  sourceCanvas.height = img.height;
-  const ctx = sourceCanvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
-  sourceImageData = ctx.getImageData(0, 0, img.width, img.height);
-}
-
-async function renderAll() {
-  runCPU();
-  runGL();
+async function renderAllNoise() {
+  runNoiseCPU();
+  runNoiseGL();
   await Promise.all([
-    runImageDataRenderer(workersRenderer, workersCanvas, 'slot-workers', 'Workers'),
-    runImageDataRenderer(wasmRenderer, wasmCanvas, 'slot-wasm', 'WASM'),
-    runImageDataRenderer(wasmWorkersRenderer, wasmWorkersCanvas, 'slot-wasm-workers', 'WASM+W'),
-    runImageDataRenderer(wasmSimdRenderer, wasmSimdCanvas, 'slot-wasm-simd', 'SIMD'),
-    runImageDataRenderer(wasmSimdWorkersRenderer, wasmSimdWorkersCanvas, 'slot-wasm-simd-workers', 'SIMD+W'),
-    runGPU(),
+    runNoiseImageData('workers', 'Workers'),
+    runNoiseImageData('wasm', 'WASM'),
+    runNoiseImageData('wasm-workers', 'WASM+W'),
+    runNoiseImageData('wasm-simd', 'SIMD'),
+    runNoiseImageData('wasm-simd-workers', 'SIMD+W'),
+    runNoiseGPU(),
   ]);
 }
 
-async function main() {
-  await loadTestImage();
-  await Promise.all([initGL(), initGPU(), initImageDataRenderers()]);
-  await renderAll();
+// ==== Refract ====
 
-  $('run').addEventListener('click', () => renderAll());
-  for (const id of ['tfn', 'bands', 'steepness', 'cycles', 'gamma']) {
-    $(id).addEventListener('input', () => renderAll());
+const rfRenderers = {};
+let rfPhoto = null;
+let rfSpec = null;
+let rfPacked = null;
+
+async function loadRefractPhoto() {
+  const name = $('r-photo').value;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = `../../refract/studio/samples/${name}.jpg`; });
+  rfPhoto = img;
+}
+
+async function loadRefractStyle() {
+  const name = $('r-style').value;
+  const spec = await (await fetch(`../../refract/studio/weights/${name}.json`)).json();
+  const { makeNet, packWeights } = await import('../../refract/studio/net.js');
+  rfSpec = spec;
+  rfSpec._net = makeNet(spec);
+  rfPacked = packWeights(spec);
+}
+
+function getRefractSigma(w) {
+  return rfSpec.blur * (w / rfSpec.train_width);
+}
+
+function getRefractSourceData(w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.drawImage(rfPhoto, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+
+async function initRefractRenderers() {
+  const loaders = {
+    workers: () => import('../../refract/studio/refract-renderer-workers.js'),
+    wasm:    () => import('../../refract/studio/refract-renderer-wasm.js'),
+    'wasm-workers': () => import('../../refract/studio/refract-renderer-wasm-workers.js'),
+    'wasm-simd':    () => import('../../refract/studio/refract-renderer-wasm-simd.js'),
+    'wasm-simd-workers': () => import('../../refract/studio/refract-renderer-wasm-simd-workers.js'),
+    gl:  () => import('../../refract/studio/refract-renderer-gl.js'),
+    gpu: () => import('../../refract/studio/refract-renderer-gpu.js'),
+  };
+  for (const [id, loader] of Object.entries(loaders)) {
+    try { rfRenderers[id] = await loader(); } catch (e) { $(`rf-slot-${id}`).innerHTML += `<div class="unsupported">${e.message}</div>`; }
   }
+}
+
+async function runRefractCPU() {
+  if (!rfPhoto || !rfSpec) return;
+  const { blurRgb } = await import('../../refract/studio/net.js');
+  const scale = Math.min(1, 800 / rfPhoto.width);
+  const w = Math.round(rfPhoto.width * scale), h = Math.round(rfPhoto.height * scale);
+  const sigma = getRefractSigma(w);
+  const srcData = getRefractSourceData(w, h);
+  const t0 = performance.now();
+  const src = new Float32Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) { src[i*3] = srcData.data[i*4]/255; src[i*3+1] = srcData.data[i*4+1]/255; src[i*3+2] = srcData.data[i*4+2]/255; }
+  const blurred = blurRgb(src, w, h, sigma);
+  const net = rfSpec._net;
+  for (let i = 0; i < w * h; i++) {
+    const o = net.forward(blurred[i*3], blurred[i*3+1], blurred[i*3+2]);
+    srcData.data[i*4] = o[0]*255+0.5; srcData.data[i*4+1] = o[1]*255+0.5; srcData.data[i*4+2] = o[2]*255+0.5; srcData.data[i*4+3] = 255;
+  }
+  const ms = performance.now() - t0;
+  const c = $('rf-c-cpu'); c.width = w; c.height = h;
+  c.getContext('2d').putImageData(srcData, 0, 0);
+  renderBadge($('rf-slot-cpu'), ms, 'CPU');
+}
+
+async function runRefractImageData(id, label) {
+  const r = rfRenderers[id]; if (!r || !rfPhoto || !rfSpec) return;
+  const scale = Math.min(1, 800 / rfPhoto.width);
+  const w = Math.round(rfPhoto.width * scale), h = Math.round(rfPhoto.height * scale);
+  const srcData = getRefractSourceData(w, h);
+  const sigma = getRefractSigma(w);
+  const t0 = performance.now();
+  const result = await r.render(srcData, { spec: rfSpec, sigma, packed: rfPacked });
+  const ms = performance.now() - t0;
+  const c = $(`rf-c-${id}`); c.width = w; c.height = h;
+  c.getContext('2d').putImageData(result, 0, 0);
+  renderBadge($(`rf-slot-${id}`), ms, label);
+}
+
+async function runRefractGL() {
+  const r = rfRenderers.gl; if (!r || !rfPhoto || !rfSpec) return;
+  const scale = Math.min(1, 800 / rfPhoto.width);
+  const w = Math.round(rfPhoto.width * scale), h = Math.round(rfPhoto.height * scale);
+  const c = $('rf-c-gl'); c.width = w; c.height = h;
+  const sigma = getRefractSigma(w);
+  const t0 = performance.now();
+  await r.init(c, rfSpec, rfPacked);
+  await r.render(c, rfPhoto, sigma);
+  const ms = performance.now() - t0;
+  renderBadge($('rf-slot-gl'), ms, 'GL');
+}
+
+async function runRefractGPU() {
+  const r = rfRenderers.gpu; if (!r || !rfPhoto || !rfSpec) return;
+  const scale = Math.min(1, 800 / rfPhoto.width);
+  const w = Math.round(rfPhoto.width * scale), h = Math.round(rfPhoto.height * scale);
+  const c = $('rf-c-gpu'); c.width = w; c.height = h;
+  const sigma = getRefractSigma(w);
+  const t0 = performance.now();
+  await r.init(c, rfSpec, rfPacked);
+  await r.render(c, rfPhoto, sigma);
+  const ms = performance.now() - t0;
+  renderBadge($('rf-slot-gpu'), ms, 'GPU');
+}
+
+async function renderAllRefract() {
+  await runRefractCPU();
+  await runRefractGL();
+  await Promise.all([
+    runRefractImageData('workers', 'Workers'),
+    runRefractImageData('wasm', 'WASM'),
+    runRefractImageData('wasm-workers', 'WASM+W'),
+    runRefractImageData('wasm-simd', 'SIMD'),
+    runRefractImageData('wasm-simd-workers', 'SIMD+W'),
+    runRefractGPU(),
+  ]);
+}
+
+// ==== Main ====
+
+async function main() {
+  // Load data for both effects
+  await loadNoiseImage();
+  await Promise.all([loadRefractPhoto(), loadRefractStyle()]);
+
+  // Init all renderers
+  await Promise.all([initNoiseGL(), initNoiseGPU(), initNoiseRenderers(), initRefractRenderers()]);
+
+  // Render the active effect
+  await renderAllNoise();
+
+  // Event wiring
+  $('run-noise').addEventListener('click', renderAllNoise);
+  for (const id of ['tfn', 'bands', 'steepness', 'cycles', 'gamma']) {
+    $(id).addEventListener('input', renderAllNoise);
+  }
+
+  $('run-refract').addEventListener('click', renderAllRefract);
+  $('r-photo').addEventListener('change', async () => { await loadRefractPhoto(); renderAllRefract(); });
+  $('r-style').addEventListener('change', async () => {
+    await loadRefractStyle();
+    for (const id of ['gl', 'gpu']) { rfRenderers[id]?.dispose?.(); delete rfRenderers[id]; }
+    const loaders = { gl: () => import('../../refract/studio/refract-renderer-gl.js'), gpu: () => import('../../refract/studio/refract-renderer-gpu.js') };
+    for (const [id, loader] of Object.entries(loaders)) { try { rfRenderers[id] = await loader(); } catch(e) {} }
+    renderAllRefract();
+  });
 }
 
 main().catch(e => console.error('Testbed failed:', e));
