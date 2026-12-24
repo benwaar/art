@@ -14,6 +14,7 @@ export function initGL(canvas, opts = {}) {
   const gl = canvas.getContext('webgl2', {
     antialias: false,
     premultipliedAlpha: false,
+    preserveDrawingBuffer: true,
     ...opts,
   });
   if (!gl) throw new Error('WebGL2 not available');

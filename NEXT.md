@@ -66,14 +66,14 @@ Extracted from `shaders/player/player.js` (working WebGL2 pipeline) + new WebGPU
 - [x] **0d. Baseline timing** — add `performance.now()` to both studio renderers. For natural-noise, rewrite `renderArt()` to use `pixels[]`.
 
 ### Phase 1 — Natural Noise (simpler effect first)
-- [ ] **1a. Web Workers renderer** — `natural-noise/code/nn-renderer-workers.js`. Tile the image into N chunks, post each to a worker, combine results. Shared worker script in `compute/worker-tile.js`.
+- [x] **1a. Web Workers renderer** — `natural-noise/code/nn-renderer-workers.js`. Tile the image into N chunks, post each to a worker, combine results. Shared worker script in `compute/worker-tile.js`.
 - [ ] **1b. WASM renderer** — Rust crate `compute/wasm/`. Port the render (greyscale → transfer → band → palette) to Rust. Expose via wasm-bindgen. Build with `wasm-pack build --target web`. JS wrapper `natural-noise/code/nn-renderer-wasm.js`.
 - [ ] **1c. WASM + Workers renderer** — `natural-noise/code/nn-renderer-wasm-workers.js`. Instantiate the WASM module in each worker, tile the image.
 - [ ] **1d. WASM + SIMD renderer** — same Rust crate, feature-gated SIMD path using `core::simd`. Build with `RUSTFLAGS='-C target-feature=+simd128'`. Processes 4 pixels per lane. JS wrapper `natural-noise/code/nn-renderer-wasm-simd.js`.
 - [ ] **1e. WASM + SIMD + Workers renderer** — `natural-noise/code/nn-renderer-wasm-simd-workers.js`. SIMD-enabled WASM in workers. The full CPU stack.
-- [ ] **1f. WebGL2 renderer** — `natural-noise/code/nn-renderer-gl.js` + `natural-noise.frag`. Imports `compute/gl.js`.
-- [ ] **1g. WebGPU renderer** — `natural-noise/code/nn-renderer-gpu.js` + `natural-noise.wgsl`. Imports `compute/gpu.js`.
-- [ ] **1h. Dropdown + timing** — add renderer `<select>` to `studio.html` with all eight options. Each swaps the render path. Timing via `compute/timing.js`. Verify visual parity.
+- [x] **1f. WebGL2 renderer** — `natural-noise/code/nn-renderer-gl.js` + `natural-noise.frag`. Imports `compute/gl.js`.
+- [x] **1g. WebGPU renderer** — `natural-noise/code/nn-renderer-gpu.js` + `natural-noise.wgsl`. Imports `compute/gpu.js`.
+- [x] **1h. Dropdown + timing** — add renderer `<select>` to `studio.html` with all eight options. Each swaps the render path. Timing via `compute/timing.js`. Verify visual parity.
 
 ### Phase 2 — Refract (harder: blur + neural net)
 - [ ] **2a. Web Workers renderer** — tile the neural net forward pass across workers.
@@ -103,13 +103,13 @@ Collect after each step. Fill in as we go.
 | CPU — p5 get/set (original) | ~2400 ms | — |
 | CPU — pixels[] (step 0d) | ~39 ms | — |
 | CPU — getImageData (current) | — | ~1455 ms |
-| Web Workers (N tiles) | | |
+| Web Workers (N tiles) | ~36 ms | |
 | WASM (Rust, main thread) | | |
 | WASM + Workers (Rust, N tiles) | | |
 | WASM + SIMD | | |
 | WASM + SIMD + Workers | | |
-| WebGL2 fragment shader | | |
-| WebGPU compute shader | | |
+| WebGL2 fragment shader | ~3 ms | |
+| WebGPU compute shader | ~10-16 ms | |
 | WebGPU compute + blur (naive) | — | |
 | WebGPU compute + blur (shared mem) | — | |
 
