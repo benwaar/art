@@ -85,3 +85,49 @@ This is exactly why Phase 3 (table rendering from API data) will tell a differen
 - No per-colour caching — every pixel runs the full computation
 - Times measured with `performance.now()` around the render call only (excludes image loading and setup)
 - Tested in Chrome on macOS (Apple Silicon)
+
+## Phase 3 — Table compute (200k rows)
+
+A different workload shape: tabular data, not pixels. 200k rows, 12 columns. Four algorithms tested: sort (quicksort/bitonic), group-by aggregation, compound filter, and heatmap colour mapping.
+
+### Key findings
+
+- **WASM sort (34.6ms) beats JS sort (41ms).** Tight comparison loop with pre-allocated buffers — the workload WASM was designed for. No per-element allocation, no crossing overhead.
+- **Workers are slower than single-threaded** for this dataset size. At ~46ms total, the coordination cost (tile, post, merge) exceeds the parallelism benefit — same pattern as Natural Noise.
+- **GPU is slowest (111ms).** Bitonic sort requires 171 sequential dispatch passes for 200k elements. Each pass is a GPU round-trip. The overhead per dispatch dominates the actual compute.
+- **GroupBy, Filter, Heatmap are trivial** (~1-7ms). Sort dominates the total. A larger dataset or more complex aggregation would shift the balance.
+
+### Overall timings (200k rows)
+
+| Engine | Total | Sort | GroupBy | Filter | Heatmap |
+|---|---|---|---|---|---|
+| CPU (JS) | **46.0 ms** | 41.0 | 1.0 | 1.7 | 2.3 |
+| WASM (Rust) | **46.9 ms** | 34.6 | 1.3 | 3.8 | 7.2 |
+| WASM + SIMD | **49.4 ms** | 39.3 | 1.4 | 3.2 | 5.5 |
+| Web Workers | **52.2 ms** | 45.6 | 2.1 | 1.7 | 2.8 |
+| WASM + SIMD + Workers | **54.7 ms** | 51.7 | 0.8 | 1.1 | 1.1 |
+| WASM + Workers | **58.5 ms** | 55.1 | 0.9 | 1.2 | 1.3 |
+| WebGL2 (fragment) | N/A | — | — | — | — |
+| WebGPU (compute) | **111.4 ms** | 102.0 | 3.2 | 4.4 | 1.8 |
+
+### Analysis
+
+**WASM finds its stride on sort.** Unlike Refract's forward pass (allocation-heavy, small arrays per pixel), sorting 200k floats is a tight loop over pre-allocated arrays. WASM's ahead-of-time compilation and predictable memory layout beat JS's JIT here. This is the workload pattern where WASM makes sense in production.
+
+**SIMD doesn't help sort.** Comparison-based sorting is inherently sequential per element. SIMD lanes help with filter predicate evaluation and heatmap mapping (embarrassingly parallel per row), but the SIMD sort just calls the scalar version.
+
+**Workers + WASM has the best group-by/filter/heatmap** (sub-1ms). But the sort merge phase (k-way merge of sorted chunks) is expensive enough to negate the savings. For a workload dominated by aggregation rather than sorting, Workers would win.
+
+**GPU's bitonic sort is architecturally correct but practically slow.** Each of the O(log²N) passes requires a separate dispatch. GPU compute shines when you can do one large dispatch with high occupancy — not 171 tiny ones. A radix sort (fewer passes, more work per pass) would be faster.
+
+### The complete picture
+
+| Workload | Winner | Why |
+|---|---|---|
+| Simple per-pixel (Natural Noise) | WebGL2 | GPU parallel, work too trivial for CPU overhead |
+| Heavy per-pixel (Refract MLP) | WebGL2 | Embarrassingly parallel neural net, GPU has 1000s of cores |
+| Tabular sort (200k rows) | WASM | Tight numeric loop, pre-allocated, no allocation overhead |
+| Tabular aggregation | WASM + Workers | Partition + merge parallelises well, WASM wins the inner loop |
+| Tabular filter/heatmap | Workers or WASM+Workers | Per-row predicate is embarrassingly parallel |
+
+**The right tool depends on the workload shape.** GPU for massive parallelism with uniform work. WASM for tight numeric loops. Workers when the work is large enough to amortise coordination cost. JS when nothing else is worth the complexity.
