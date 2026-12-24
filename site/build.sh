@@ -23,6 +23,19 @@ echo "==> refract studio"
 mkdir -p "$out/refract"
 cp -R refract/studio "$out/refract/studio"
 
+echo "==> compute"
+mkdir -p "$out/compute"
+cp -R compute/*.js "$out/compute/"
+cp -R compute/testbed "$out/compute/testbed"
+if [ -d compute/wasm/pkg ]; then
+  mkdir -p "$out/compute/wasm/pkg"
+  cp compute/wasm/pkg/*.js compute/wasm/pkg/*.wasm "$out/compute/wasm/pkg/"
+fi
+if [ -d compute/wasm/pkg-simd ]; then
+  mkdir -p "$out/compute/wasm/pkg-simd"
+  cp compute/wasm/pkg-simd/*.js compute/wasm/pkg-simd/*.wasm "$out/compute/wasm/pkg-simd/"
+fi
+
 cp site/styles.css site/ui.css "$out/"
 cp site/favicon.svg "$out/favicon.svg"
 cp site/ui.css "$out/shaders/assets/"  # player.css imports it

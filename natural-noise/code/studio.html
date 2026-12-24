@@ -9,13 +9,16 @@
     <script src="https://cdn.jsdelivr.net/npm/p5@1.11.8/lib/p5.js"></script>
     <style>
       /* p5 sets a fixed pixel size on the canvas; let it shrink with the screen */
-      #stage canvas { width: 100% !important; height: auto !important; max-width: 800px; }
+      #stage canvas { max-width: 800px; }
+      #stage canvas:not(#alt-canvas) { width: 100% !important; height: auto !important; }
+      #alt-canvas { width: 100%; height: auto; display: none; }
     </style>
   </head>
   <body class="app">
     <aside class="panel" id="panel"></aside>
     <main class="stage" id="stage">
       <div id="status" class="status">Rendering…</div>
+      <canvas id="alt-canvas" width="800" height="800"></canvas>
     </main>
     <script src="sketch-studio.js"></script>
   </body>
