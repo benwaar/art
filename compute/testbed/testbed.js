@@ -175,14 +175,12 @@ async function runNoiseGPU() {
 async function renderAllNoise() {
   runNoiseCPU();
   runNoiseGL();
-  await Promise.all([
-    runNoiseImageData('workers', 'Workers'),
-    runNoiseImageData('wasm', 'WASM'),
-    runNoiseImageData('wasm-workers', 'WASM+W'),
-    runNoiseImageData('wasm-simd', 'SIMD'),
-    runNoiseImageData('wasm-simd-workers', 'SIMD+W'),
-    runNoiseGPU(),
-  ]);
+  await runNoiseImageData('workers', 'Workers');
+  await runNoiseImageData('wasm', 'WASM');
+  await runNoiseImageData('wasm-workers', 'WASM+W');
+  await runNoiseImageData('wasm-simd', 'SIMD');
+  await runNoiseImageData('wasm-simd-workers', 'SIMD+W');
+  await runNoiseGPU();
 }
 
 // ==== Refract ====
@@ -236,7 +234,7 @@ async function initRefractRenderers() {
 
 async function runRefractCPU() {
   if (!rfPhoto || !rfSpec) return;
-  const { blurRgb } = await import('../../refract/studio/net.js');
+  const { blurRgb, encode, silu, sigmoid } = await import('../../refract/studio/net.js');
   const scale = Math.min(1, 800 / rfPhoto.width);
   const w = Math.round(rfPhoto.width * scale), h = Math.round(rfPhoto.height * scale);
   const sigma = getRefractSigma(w);
@@ -245,10 +243,20 @@ async function runRefractCPU() {
   const src = new Float32Array(w * h * 3);
   for (let i = 0; i < w * h; i++) { src[i*3] = srcData.data[i*4]/255; src[i*3+1] = srcData.data[i*4+1]/255; src[i*3+2] = srcData.data[i*4+2]/255; }
   const blurred = blurRgb(src, w, h, sigma);
-  const net = rfSpec._net;
+  const layers = rfSpec.layers.map(l => ({ w: l.w.map(r => Float64Array.from(r)), b: Float64Array.from(l.b) }));
   for (let i = 0; i < w * h; i++) {
-    const o = net.forward(blurred[i*3], blurred[i*3+1], blurred[i*3+2]);
-    srcData.data[i*4] = o[0]*255+0.5; srcData.data[i*4+1] = o[1]*255+0.5; srcData.data[i*4+2] = o[2]*255+0.5; srcData.data[i*4+3] = 255;
+    let x = encode(blurred[i*3], blurred[i*3+1], blurred[i*3+2], rfSpec.fourier_bands);
+    for (let li = 0; li < layers.length; li++) {
+      const layer = layers[li]; const last = li === layers.length - 1;
+      const y = new Array(layer.b.length);
+      for (let o = 0; o < y.length; o++) {
+        const wt = layer.w[o]; let s = layer.b[o];
+        for (let j = 0; j < x.length; j++) s += wt[j] * x[j];
+        y[o] = last ? sigmoid(s) : silu(s);
+      }
+      x = y;
+    }
+    srcData.data[i*4] = x[0]*255+0.5; srcData.data[i*4+1] = x[1]*255+0.5; srcData.data[i*4+2] = x[2]*255+0.5; srcData.data[i*4+3] = 255;
   }
   const ms = performance.now() - t0;
   const c = $('rf-c-cpu'); c.width = w; c.height = h;
@@ -299,14 +307,12 @@ async function runRefractGPU() {
 async function renderAllRefract() {
   await runRefractCPU();
   await runRefractGL();
-  await Promise.all([
-    runRefractImageData('workers', 'Workers'),
-    runRefractImageData('wasm', 'WASM'),
-    runRefractImageData('wasm-workers', 'WASM+W'),
-    runRefractImageData('wasm-simd', 'SIMD'),
-    runRefractImageData('wasm-simd-workers', 'SIMD+W'),
-    runRefractGPU(),
-  ]);
+  await runRefractImageData('workers', 'Workers');
+  await runRefractImageData('wasm', 'WASM');
+  await runRefractImageData('wasm-workers', 'WASM+W');
+  await runRefractImageData('wasm-simd', 'SIMD');
+  await runRefractImageData('wasm-simd-workers', 'SIMD+W');
+  await runRefractGPU();
 }
 
 // ==== Main ====
