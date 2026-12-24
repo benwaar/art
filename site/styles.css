@@ -354,6 +354,15 @@ a:focus-visible {
   margin-bottom: 8px;
 }
 
+.tag-highlight {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background-color: rgba(168, 85, 247, 0.15);
+  color: #a855f7;
+  font-weight: 500;
+}
+
 .card p {
   color: var(--text-secondary);
   font-size: 0.85rem;

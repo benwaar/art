@@ -7,3 +7,4 @@ refract/outputs/
 compute/wasm/pkg/
 compute/wasm/pkg-simd/
 compute/wasm/target/
+NEXT.md

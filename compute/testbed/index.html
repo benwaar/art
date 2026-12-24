@@ -15,6 +15,13 @@
       }
       .canvas-slot { position: relative; }
       .canvas-slot canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
+      .canvas-slot .placeholder {
+        width: 100%; aspect-ratio: 4/3; border-radius: 4px;
+        background: rgba(128,128,128,0.12); display: flex; align-items: center;
+        justify-content: center; color: var(--ui-muted, #555); font-size: 0.85rem;
+        font-style: italic;
+      }
+      .canvas-slot canvas { display: none; }
       .canvas-slot h3 { margin: 0 0 0.25rem; font-size: 0.9rem; }
       .controls { padding: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
       .controls label { font-size: 0.85rem; }
@@ -30,6 +37,8 @@
         border-radius: 4px; background: transparent; color: inherit; cursor: pointer;
       }
       .effect-tabs button.active { background: var(--ui-accent, #4466aa); border-color: var(--ui-accent, #4466aa); }
+      .footer { padding: 1rem; text-align: center; font-size: 0.85rem; color: var(--ui-muted, #888); }
+      .footer a { color: inherit; }
     </style>
   </head>
   <body>
@@ -75,6 +84,13 @@
         <button id="run-refract">Render all</button>
       </div>
       <div class="canvases" id="grid-refract"></div>
+    </div>
+
+    <div class="footer">
+      <a href="../../">All projects</a> &middot;
+      <a href="../../refract/studio/">Refract studio</a> &middot;
+      <a href="../../natural-noise/code/studio.html">Natural Noise studio</a> &middot;
+      <a href="https://github.com/benwaar/art/tree/main/compute" target="_blank" rel="noopener">View source on GitHub</a>
     </div>
 
     <script type="module" src="testbed.js"></script>

@@ -21,13 +21,20 @@ function buildGrid(containerId, prefix) {
     const slot = document.createElement('div');
     slot.className = 'canvas-slot';
     slot.id = `${prefix}-slot-${e.id}`;
-    slot.innerHTML = `<h3>${e.label}</h3><canvas id="${prefix}-c-${e.id}"></canvas>`;
+    slot.innerHTML = `<h3>${e.label}</h3><div class="placeholder" id="${prefix}-ph-${e.id}">Click Render all</div><canvas id="${prefix}-c-${e.id}"></canvas>`;
     grid.appendChild(slot);
   }
 }
 
 buildGrid('grid-noise', 'nn');
 buildGrid('grid-refract', 'rf');
+
+function revealCanvas(prefix, id) {
+  const ph = $(`${prefix}-ph-${id}`);
+  const c = $(`${prefix}-c-${id}`);
+  if (ph) ph.style.display = 'none';
+  if (c) c.style.display = 'block';
+}
 
 // ==== Tab switching ====
 
@@ -116,6 +123,7 @@ function runNoiseCPU() {
   const { ms, result } = timeSync(() => renderCPU(nnSourceImageData, getNoiseParams()));
   const c = $('nn-c-cpu'); c.width = result.width; c.height = result.height;
   c.getContext('2d').putImageData(result, 0, 0);
+  revealCanvas('nn', 'cpu');
   renderBadge($('nn-slot-cpu'), ms, 'CPU');
 }
 
@@ -126,6 +134,7 @@ async function runNoiseImageData(id, label) {
   const ms = performance.now() - t0;
   const c = $(`nn-c-${id}`); c.width = result.width; c.height = result.height;
   c.getContext('2d').putImageData(result, 0, 0);
+  revealCanvas('nn', id);
   renderBadge($(`nn-slot-${id}`), ms, label);
 }
 
@@ -143,6 +152,7 @@ function runNoiseGL() {
   drawQuad(gl, program, quad); gl.finish();
   const ms = performance.now() - t0;
   gl.deleteTexture(tex);
+  revealCanvas('nn', 'gl');
   renderBadge($('nn-slot-gl'), ms, 'GL');
 }
 
@@ -169,17 +179,20 @@ async function runNoiseGPU() {
   await device.queue.onSubmittedWorkDone();
   const ms = performance.now() - t0;
   inputTex.destroy(); outputTex.destroy(); uniformBuf.destroy();
+  revealCanvas('nn', 'gpu');
   renderBadge($('nn-slot-gpu'), ms, 'GPU');
 }
 
+const settle = () => new Promise(r => setTimeout(r, 200));
+
 async function renderAllNoise() {
-  runNoiseCPU();
-  runNoiseGL();
-  await runNoiseImageData('workers', 'Workers');
-  await runNoiseImageData('wasm', 'WASM');
-  await runNoiseImageData('wasm-workers', 'WASM+W');
-  await runNoiseImageData('wasm-simd', 'SIMD');
-  await runNoiseImageData('wasm-simd-workers', 'SIMD+W');
+  runNoiseCPU(); await settle();
+  runNoiseGL(); await settle();
+  await runNoiseImageData('workers', 'Workers'); await settle();
+  await runNoiseImageData('wasm', 'WASM'); await settle();
+  await runNoiseImageData('wasm-workers', 'WASM+W'); await settle();
+  await runNoiseImageData('wasm-simd', 'SIMD'); await settle();
+  await runNoiseImageData('wasm-simd-workers', 'SIMD+W'); await settle();
   await runNoiseGPU();
 }
 
@@ -261,6 +274,7 @@ async function runRefractCPU() {
   const ms = performance.now() - t0;
   const c = $('rf-c-cpu'); c.width = w; c.height = h;
   c.getContext('2d').putImageData(srcData, 0, 0);
+  revealCanvas('rf', 'cpu');
   renderBadge($('rf-slot-cpu'), ms, 'CPU');
 }
 
@@ -275,6 +289,7 @@ async function runRefractImageData(id, label) {
   const ms = performance.now() - t0;
   const c = $(`rf-c-${id}`); c.width = w; c.height = h;
   c.getContext('2d').putImageData(result, 0, 0);
+  revealCanvas('rf', id);
   renderBadge($(`rf-slot-${id}`), ms, label);
 }
 
@@ -288,6 +303,7 @@ async function runRefractGL() {
   await r.init(c, rfSpec, rfPacked);
   await r.render(c, rfPhoto, sigma);
   const ms = performance.now() - t0;
+  revealCanvas('rf', 'gl');
   renderBadge($('rf-slot-gl'), ms, 'GL');
 }
 
@@ -301,17 +317,18 @@ async function runRefractGPU() {
   await r.init(c, rfSpec, rfPacked);
   await r.render(c, rfPhoto, sigma);
   const ms = performance.now() - t0;
+  revealCanvas('rf', 'gpu');
   renderBadge($('rf-slot-gpu'), ms, 'GPU');
 }
 
 async function renderAllRefract() {
-  await runRefractCPU();
-  await runRefractGL();
-  await runRefractImageData('workers', 'Workers');
-  await runRefractImageData('wasm', 'WASM');
-  await runRefractImageData('wasm-workers', 'WASM+W');
-  await runRefractImageData('wasm-simd', 'SIMD');
-  await runRefractImageData('wasm-simd-workers', 'SIMD+W');
+  await runRefractCPU(); await settle();
+  await runRefractGL(); await settle();
+  await runRefractImageData('workers', 'Workers'); await settle();
+  await runRefractImageData('wasm', 'WASM'); await settle();
+  await runRefractImageData('wasm-workers', 'WASM+W'); await settle();
+  await runRefractImageData('wasm-simd', 'SIMD'); await settle();
+  await runRefractImageData('wasm-simd-workers', 'SIMD+W'); await settle();
   await runRefractGPU();
 }
 
@@ -325,23 +342,16 @@ async function main() {
   // Init all renderers
   await Promise.all([initNoiseGL(), initNoiseGPU(), initNoiseRenderers(), initRefractRenderers()]);
 
-  // Render the active effect
-  await renderAllNoise();
-
-  // Event wiring
+  // Event wiring — render only on button click
   $('run-noise').addEventListener('click', renderAllNoise);
-  for (const id of ['tfn', 'bands', 'steepness', 'cycles', 'gamma']) {
-    $(id).addEventListener('input', renderAllNoise);
-  }
 
   $('run-refract').addEventListener('click', renderAllRefract);
-  $('r-photo').addEventListener('change', async () => { await loadRefractPhoto(); renderAllRefract(); });
+  $('r-photo').addEventListener('change', async () => { await loadRefractPhoto(); });
   $('r-style').addEventListener('change', async () => {
     await loadRefractStyle();
     for (const id of ['gl', 'gpu']) { rfRenderers[id]?.dispose?.(); delete rfRenderers[id]; }
     const loaders = { gl: () => import('../../refract/studio/refract-renderer-gl.js'), gpu: () => import('../../refract/studio/refract-renderer-gpu.js') };
     for (const [id, loader] of Object.entries(loaders)) { try { rfRenderers[id] = await loader(); } catch(e) {} }
-    renderAllRefract();
   });
 }
 
