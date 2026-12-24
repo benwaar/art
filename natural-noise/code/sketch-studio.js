@@ -20,7 +20,7 @@ let altCanvasContext = null; // '2d' | 'webgl2' | 'webgpu'
 
 // Renderer modules (lazy-loaded)
 const renderers = {};
-let currentRenderer = 'cpu';
+let currentRenderer = 'gl';
 
 const RENDERER_CONTEXT = {
   workers: '2d', wasm: '2d', 'wasm-workers': '2d',
@@ -61,21 +61,6 @@ function setup() {
 
   createElement('h1', 'Natural Noise').parent(panel);
 
-  addLabel('Renderer');
-  selectRenderer = addControl(createSelect());
-  selectRenderer.option('CPU (JS)');
-  selectRenderer.option('Web Workers');
-  selectRenderer.option('WASM (Rust)');
-  selectRenderer.option('WASM + Workers');
-  selectRenderer.option('WASM + SIMD');
-  selectRenderer.option('WASM + SIMD + Workers');
-  selectRenderer.option('WebGL2 (fragment)');
-  selectRenderer.option('WebGPU (compute)');
-  selectRenderer.changed(() => {
-    switchRenderer(selectRenderer.value());
-    needsRedraw = true;
-  });
-
   addLabel('Image');
   selectImage = addControl(createSelect());
   selectImage.option('img1 — foliage');
@@ -98,6 +83,22 @@ function setup() {
   sliderSteepness = addSlider('Steepness', 1, 20, 4, 0.5);
   sliderCycles = addSlider('Wave cycles', 0.5, 8, 2, 0.5);
   sliderGamma = addSlider('Gamma', 0.1, 3.0, 0.6, 0.1);
+
+  addLabel('Renderer');
+  selectRenderer = addControl(createSelect());
+  selectRenderer.option('WebGL2 (fragment)');
+  selectRenderer.option('WebGPU (compute)');
+  selectRenderer.option('CPU (JS)');
+  selectRenderer.option('Web Workers');
+  selectRenderer.option('WASM (Rust)');
+  selectRenderer.option('WASM + Workers');
+  selectRenderer.option('WASM + SIMD');
+  selectRenderer.option('WASM + SIMD + Workers');
+  selectRenderer.changed(() => {
+    switchRenderer(selectRenderer.value());
+    needsRedraw = true;
+  });
+  switchRenderer('WebGL2 (fragment)');
 
   btnSave = addControl(createButton('Save PNG'));
   btnSave.mousePressed(() => {

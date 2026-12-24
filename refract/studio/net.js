@@ -1,10 +1,10 @@
 // Refract tone network in plain JS. Mirrors refract/tone_net.py (ToneNet.forward).
 // rgb in [0,1] -> [R,G,B] in [0,1]. Works in the browser and in node.
 
-function silu(x) { return x / (1 + Math.exp(-x)); }
-function sigmoid(x) { return 1 / (1 + Math.exp(-x)); }
+export function silu(x) { return x / (1 + Math.exp(-x)); }
+export function sigmoid(x) { return 1 / (1 + Math.exp(-x)); }
 
-function encode(r, g, b, bands) {
+export function encode(r, g, b, bands) {
   const out = [r, g, b];
   const sines = [], cosines = [];
   for (const v of [r, g, b]) {
@@ -14,7 +14,6 @@ function encode(r, g, b, bands) {
       cosines.push(Math.cos(a));
     }
   }
-  // Python order: per channel, [sin(bands) , cos(bands)] -> flatten
   for (let c = 0; c < 3; c++) {
     for (let k = 0; k < bands; k++) out.push(sines[c * bands + k]);
     for (let k = 0; k < bands; k++) out.push(cosines[c * bands + k]);
@@ -22,7 +21,7 @@ function encode(r, g, b, bands) {
   return out;
 }
 
-function makeNet(spec) {
+export function makeNet(spec) {
   const layers = spec.layers.map((l) => ({
     w: l.w.map((row) => Float64Array.from(row)),
     b: Float64Array.from(l.b),
@@ -51,7 +50,7 @@ function makeNet(spec) {
 }
 
 // Gaussian blur on a Float32Array (h, w, 3) in [0,1]. Matches refract/blur.py, edge replicate.
-function blurRgb(data, w, h, sigma) {
+export function blurRgb(data, w, h, sigma) {
   if (sigma <= 0) return data;
   const radius = Math.max(1, Math.floor(3 * sigma));
   const k = new Float32Array(2 * radius + 1);
@@ -79,4 +78,11 @@ function blurRgb(data, w, h, sigma) {
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { makeNet, blurRgb, encode };
+export function packWeights(spec) {
+  const floats = [];
+  for (const layer of spec.layers) {
+    for (const row of layer.w) for (const v of row) floats.push(v);
+    for (const v of layer.b) floats.push(v);
+  }
+  return new Float32Array(floats);
+}

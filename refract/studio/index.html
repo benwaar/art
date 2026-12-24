@@ -7,7 +7,8 @@
     <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../../ui.css" />
     <style>
-      #out { width: 100%; max-width: 800px; }
+      #out, #alt-canvas { width: 100%; max-width: 800px; }
+      #alt-canvas { display: none; }
       .panel a { word-break: break-word; }
     </style>
   </head>
@@ -25,6 +26,17 @@
         <option value="newman">newman: flat fields, one split</option>
         <option value="neon-calm">neon: bright bands</option>
       </select>
+      <label for="renderer">Renderer</label>
+      <select id="renderer">
+        <option value="gl">WebGL2 (fragment)</option>
+        <option value="gpu">WebGPU (compute)</option>
+        <option value="cpu">CPU (JS)</option>
+        <option value="workers">Web Workers</option>
+        <option value="wasm">WASM (Rust)</option>
+        <option value="wasm-workers">WASM + Workers</option>
+        <option value="wasm-simd">WASM + SIMD</option>
+        <option value="wasm-simd-workers">WASM + SIMD + Workers</option>
+      </select>
       <button id="apply">Apply</button>
       <button id="save">Save PNG</button>
       <small>
@@ -33,8 +45,7 @@
       </small>
       <small>
         <a href="../../">All projects</a><br />
-        <a href="https://github.com/benwaar/art/tree/main/refract">Refract on GitHub</a><br />
-        <a href="../../natural-noise/code/studio.html">Natural Noise studio</a>
+        <a href="https://github.com/benwaar/art/tree/main/refract">Refract on GitHub</a>
       </small>
       <small>
         Credits: forest by W.carter
@@ -47,8 +58,8 @@
     <main class="stage">
       <div id="status" class="status">Rendering…</div>
       <canvas id="out" width="800" height="533"></canvas>
+      <canvas id="alt-canvas" width="800" height="533"></canvas>
     </main>
-    <script src="net.js"></script>
-    <script src="studio.js"></script>
+    <script type="module" src="studio.js"></script>
   </body>
 </html>
