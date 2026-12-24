@@ -188,14 +188,38 @@ const settle = () => new Promise(r => setTimeout(r, 200));
 let noiseRenderersReady = false;
 async function renderAllNoise() {
   if (!noiseRenderersReady) { await initNoiseRenderers(); noiseRenderersReady = true; }
-  runNoiseCPU(); await settle();
-  runNoiseGL(); await settle();
-  await runNoiseImageData('workers', 'Workers'); await settle();
-  await runNoiseImageData('wasm', 'WASM'); await settle();
-  await runNoiseImageData('wasm-workers', 'WASM+W'); await settle();
-  await runNoiseImageData('wasm-simd', 'SIMD'); await settle();
-  await runNoiseImageData('wasm-simd-workers', 'SIMD+W'); await settle();
-  await runNoiseGPU();
+
+  const engines = [
+    { fn: () => { runNoiseCPU(); }, id: 'cpu', label: 'CPU' },
+    { fn: () => runNoiseGL(), id: 'gl', label: 'GL' },
+    { fn: () => runNoiseImageData('workers', 'Workers'), id: 'workers', label: 'Workers' },
+    { fn: () => runNoiseImageData('wasm', 'WASM'), id: 'wasm', label: 'WASM' },
+    { fn: () => runNoiseImageData('wasm-workers', 'WASM+W'), id: 'wasm-workers', label: 'WASM+W' },
+    { fn: () => runNoiseImageData('wasm-simd', 'SIMD'), id: 'wasm-simd', label: 'SIMD' },
+    { fn: () => runNoiseImageData('wasm-simd-workers', 'SIMD+W'), id: 'wasm-simd-workers', label: 'SIMD+W' },
+    { fn: () => runNoiseGPU(), id: 'gpu', label: 'GPU' },
+  ];
+
+  const timings = Object.fromEntries(engines.map(e => [e.id, []]));
+
+  for (let run = 0; run < WARMUP_RUNS + TIMED_RUNS; run++) {
+    const isWarmup = run < WARMUP_RUNS;
+    for (const e of engines) {
+      const t0 = performance.now();
+      await e.fn();
+      const ms = performance.now() - t0;
+      if (!isWarmup) timings[e.id].push(ms);
+      await settle();
+    }
+  }
+
+  for (const e of engines) {
+    const runs = timings[e.id];
+    if (runs.length > 0) {
+      const avg = runs.reduce((s, t) => s + t, 0) / runs.length;
+      renderBadge($(`nn-slot-${e.id}`), avg, e.label);
+    }
+  }
 }
 
 // ==== Refract ====
@@ -326,14 +350,38 @@ async function runRefractGPU() {
 let refractRenderersReady = false;
 async function renderAllRefract() {
   if (!refractRenderersReady) { await initRefractRenderers(); refractRenderersReady = true; }
-  await runRefractCPU(); await settle();
-  await runRefractGL(); await settle();
-  await runRefractImageData('workers', 'Workers'); await settle();
-  await runRefractImageData('wasm', 'WASM'); await settle();
-  await runRefractImageData('wasm-workers', 'WASM+W'); await settle();
-  await runRefractImageData('wasm-simd', 'SIMD'); await settle();
-  await runRefractImageData('wasm-simd-workers', 'SIMD+W'); await settle();
-  await runRefractGPU();
+
+  const engines = [
+    { fn: () => runRefractCPU(), id: 'cpu', label: 'CPU' },
+    { fn: () => runRefractGL(), id: 'gl', label: 'GL' },
+    { fn: () => runRefractImageData('workers', 'Workers'), id: 'workers', label: 'Workers' },
+    { fn: () => runRefractImageData('wasm', 'WASM'), id: 'wasm', label: 'WASM' },
+    { fn: () => runRefractImageData('wasm-workers', 'WASM+W'), id: 'wasm-workers', label: 'WASM+W' },
+    { fn: () => runRefractImageData('wasm-simd', 'SIMD'), id: 'wasm-simd', label: 'SIMD' },
+    { fn: () => runRefractImageData('wasm-simd-workers', 'SIMD+W'), id: 'wasm-simd-workers', label: 'SIMD+W' },
+    { fn: () => runRefractGPU(), id: 'gpu', label: 'GPU' },
+  ];
+
+  const timings = Object.fromEntries(engines.map(e => [e.id, []]));
+
+  for (let run = 0; run < WARMUP_RUNS + TIMED_RUNS; run++) {
+    const isWarmup = run < WARMUP_RUNS;
+    for (const e of engines) {
+      const t0 = performance.now();
+      await e.fn();
+      const ms = performance.now() - t0;
+      if (!isWarmup) timings[e.id].push(ms);
+      await settle();
+    }
+  }
+
+  for (const e of engines) {
+    const runs = timings[e.id];
+    if (runs.length > 0) {
+      const avg = runs.reduce((s, t) => s + t, 0) / runs.length;
+      renderBadge($(`rf-slot-${e.id}`), avg, e.label);
+    }
+  }
 }
 
 // ==== Table benchmarks ====
@@ -459,26 +507,48 @@ async function runTableCPU() {
   showTableResult('cpu', results);
 }
 
+const WARMUP_RUNS = 1;
+const TIMED_RUNS  = 2;
+
 async function runTableEngine(engineId, engine) {
   if (!tableData || !engine) return;
-  const results = {};
   const algos = currentAlgo === 'overall' ? ['sort', 'groupBy', 'multiAgg', 'filter', 'runningTotal', 'topN', 'heatmap'] : [currentAlgo];
-  for (const algo of algos) {
-    const t0 = performance.now();
-    try {
-      switch (algo) {
-        case 'sort': await engine.sortByAmount(tableData.amounts, tableData.ids); break;
-        case 'groupBy': await engine.groupByCategory(tableData.categories, tableData.amounts); break;
-        case 'multiAgg': await engine.multiAgg(tableData.categories, tableData.regions, tableData.amounts, tableData.prices, tableData.scores); break;
-        case 'filter': await engine.filterRows(tableData.amounts, tableData.scores, tableData.flags, tableData.ratings); break;
-        case 'runningTotal': await engine.runningTotal(tableData.amounts, tableData.dates); break;
-        case 'topN': await engine.topNPerGroup(tableData.categories, tableData.amounts, tableData.ids); break;
-        case 'heatmap': await engine.heatmapColors(tableData.scores); break;
+  const totalRuns = WARMUP_RUNS + TIMED_RUNS;
+  const timings = {};
+  for (const algo of algos) timings[algo] = [];
+
+  for (let run = 0; run < totalRuns; run++) {
+    const isWarmup = run < WARMUP_RUNS;
+    const box = $(`tb-res-${engineId}`);
+    if (box) box.textContent = isWarmup ? 'Warming up…' : `Run ${run - WARMUP_RUNS + 1}/${TIMED_RUNS}…`;
+
+    for (const algo of algos) {
+      const t0 = performance.now();
+      try {
+        switch (algo) {
+          case 'sort': await engine.sortByAmount(tableData.amounts, tableData.ids); break;
+          case 'groupBy': await engine.groupByCategory(tableData.categories, tableData.amounts); break;
+          case 'multiAgg': await engine.multiAgg(tableData.categories, tableData.regions, tableData.amounts, tableData.prices, tableData.scores); break;
+          case 'filter': await engine.filterRows(tableData.amounts, tableData.scores, tableData.flags, tableData.ratings); break;
+          case 'runningTotal': await engine.runningTotal(tableData.amounts, tableData.dates); break;
+          case 'topN': await engine.topNPerGroup(tableData.categories, tableData.amounts, tableData.ids); break;
+          case 'heatmap': await engine.heatmapColors(tableData.scores); break;
+        }
+        if (!isWarmup) timings[algo].push(performance.now() - t0);
+      } catch (e) {
+        if (!isWarmup) timings[algo].push(-1);
       }
-      results[algo] = { ms: performance.now() - t0 };
-    } catch (e) {
-      results[algo] = { ms: -1, error: e.message };
     }
+    await tick();
+  }
+
+  const results = {};
+  for (const algo of algos) {
+    const runs = timings[algo];
+    const ok = runs.filter(t => t >= 0);
+    results[algo] = ok.length > 0
+      ? { ms: ok.reduce((s, t) => s + t, 0) / ok.length }
+      : { ms: -1, error: 'all runs failed' };
   }
   showTableResult(engineId, results);
 }
