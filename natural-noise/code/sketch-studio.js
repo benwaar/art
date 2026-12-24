@@ -83,7 +83,13 @@ const colours = [
   "#f3651b"
 ];
 
+const colourRgb = colours.map(hex => {
+  const h = hex.replace('#', '');
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+});
+
 function renderArt() {
+  const t0 = performance.now();
   let src = selectImage.value().startsWith('img1') ? img1 : img2;
   let numbBands = sliderBands.value();
   let steepness = sliderSteepness.value();
@@ -91,30 +97,41 @@ function renderArt() {
   let gamma = sliderGamma.value();
   let tfn = selectTransfer.value();
 
-  let imgGrey = createImage(src.width, src.height);
+  // pixels[] path: ~10-20x faster than get()/set()/point()
   src.loadPixels();
-  imgGrey.loadPixels();
+  gArt.background(0);
+  gArt.loadPixels();
+  const sp = src.pixels;
+  const dp = gArt.pixels;
+  const w = src.width, h = src.height;
+  // src (loaded image) pixels are at logical resolution;
+  // gArt (p5 graphics) pixels are at display density.
+  // Iterate over src dimensions, write to gArt at density-scaled coords.
+  const d = gArt.pixelDensity();
 
-  for (let x = 0; x < src.width; x++) {
-    for (let y = 0; y < src.height; y++) {
-      let pixel = src.get(x, y);
-      let gray = 0.299 * pixel[0] + 0.587 * pixel[1] + 0.114 * pixel[2];
-      let v = applyTransfer(gray / 255, tfn, steepness, cycles, gamma, numbBands);
-      imgGrey.set(x, y, [v * 255, v * 255, v * 255, 255]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const si = (y * w + x) * 4;
+      const gray = 0.299 * sp[si] + 0.587 * sp[si + 1] + 0.114 * sp[si + 2];
+      const v = Math.max(0, Math.min(1, applyTransfer(gray / 255, tfn, steepness, cycles, gamma, numbBands)));
+      const band = Math.min(numbBands - 1, Math.max(0, Math.floor(v * numbBands)));
+      const ci = band % colourRgb.length;
+      const c = colourRgb[ci];
+      // Fill all density sub-pixels for this logical pixel
+      for (let dy = 0; dy < d; dy++) {
+        for (let dx = 0; dx < d; dx++) {
+          const di = ((y * d + dy) * w * d + (x * d + dx)) * 4;
+          dp[di] = c[0];
+          dp[di + 1] = c[1];
+          dp[di + 2] = c[2];
+          dp[di + 3] = 255;
+        }
+      }
     }
   }
-  imgGrey.updatePixels();
-
-  gArt.clear();
-  for (let i = 0; i < imgGrey.width; i++) {
-    for (let j = 0; j < imgGrey.height; j++) {
-      let pixel = imgGrey.get(i, j);
-      const band = int((pixel[0] / 255) * numbBands);
-      const colour = band % colours.length;
-      gArt.stroke(colours[colour]);
-      gArt.point(i, j);
-    }
-  }
+  gArt.updatePixels();
+  const ms = performance.now() - t0;
+  if (statusEl) statusEl.html(`${ms.toFixed(1)} ms`);
 }
 
 function applyTransfer(x, tfn, steepness, cycles, gamma, bands) {
@@ -151,11 +168,11 @@ function draw() {
     needsRedraw = false;
     isRendering = true;
     statusEl.style('display', 'block');
-    // Delay so the browser can paint the badge before the heavy loop blocks
+    statusEl.html('Rendering…');
     setTimeout(() => {
       renderArt();
       isRendering = false;
-      if (!needsRedraw) statusEl.style('display', 'none');
+      // Keep badge visible with timing (renderArt updates it)
     }, 50);
   }
   image(gArt, 0, 0, width, height);

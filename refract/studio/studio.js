@@ -40,6 +40,7 @@ async function apply() {
   const mine = ++token;
   setStatus("Rendering…");
   await tick();
+  const t0 = performance.now();
   const scale = Math.min(1, MAX_W / photo.width);
   const w = Math.round(photo.width * scale), h = Math.round(photo.height * scale);
   canvas.width = w; canvas.height = h;
@@ -67,7 +68,8 @@ async function apply() {
     await tick();
   }
   ctx.putImageData(px, 0, 0);
-  setStatus("");
+  const ms = performance.now() - t0;
+  setStatus(`${ms.toFixed(1)} ms`);
 }
 
 async function pickSample() {
