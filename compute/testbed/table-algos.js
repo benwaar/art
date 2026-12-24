@@ -138,34 +138,149 @@ export function heatmapColors(scores, minScore = 0, maxScore = 100) {
 }
 
 /**
- * Run all 4 algorithms in sequence against typed data from generateTypedData().
- * @param {{ amounts, ids, categories, scores, flags, ratings }} typedData
- * @returns {{ sort, groupBy, filter, heatmap }} — each { result, ms }
+ * Multi-column aggregation: group by (category × region) = 400 groups.
+ * For each group: count, sum(amount), avg(price), max(score).
+ * @param {Int32Array} categories — 0..49
+ * @param {Int32Array} regions — 0..7
+ * @param {Float64Array} amounts
+ * @param {Float64Array} prices
+ * @param {Float64Array} scores
+ * @param {number} numCats
+ * @param {number} numRegions
+ */
+export function multiAgg(categories, regions, amounts, prices, scores, numCats = 50, numRegions = 8) {
+  const numGroups = numCats * numRegions;
+  const counts = new Int32Array(numGroups);
+  const sumAmounts = new Float64Array(numGroups);
+  const sumPrices = new Float64Array(numGroups);
+  const maxScores = new Float64Array(numGroups).fill(-Infinity);
+
+  for (let i = 0, n = categories.length; i < n; i++) {
+    const g = categories[i] * numRegions + regions[i];
+    counts[g]++;
+    sumAmounts[g] += amounts[i];
+    sumPrices[g] += prices[i];
+    if (scores[i] > maxScores[g]) maxScores[g] = scores[i];
+  }
+
+  const avgPrices = new Float64Array(numGroups);
+  for (let g = 0; g < numGroups; g++) {
+    avgPrices[g] = counts[g] > 0 ? sumPrices[g] / counts[g] : 0;
+  }
+  return { counts, sumAmounts, avgPrices, maxScores };
+}
+
+/**
+ * Running total: sort rows by date, then cumulative sum of amounts.
+ * Sequential dependency — cannot be trivially parallelised.
+ * @param {Float64Array} amounts
+ * @param {Int32Array} dates — days since epoch
+ * @returns {Float64Array} cumulative sums in date order
+ */
+export function runningTotal(amounts, dates) {
+  const n = amounts.length;
+  const indices = new Int32Array(n);
+  for (let i = 0; i < n; i++) indices[i] = i;
+
+  quicksortAsc(indices, dates, 0, n - 1);
+
+  const cumSum = new Float64Array(n);
+  let running = 0;
+  for (let i = 0; i < n; i++) {
+    running += amounts[indices[i]];
+    cumSum[i] = running;
+  }
+  return cumSum;
+}
+
+function quicksortAsc(indices, values, lo0, hi0) {
+  const stack = [lo0, hi0];
+  while (stack.length > 0) {
+    const hi = stack.pop();
+    const lo = stack.pop();
+    if (lo >= hi) continue;
+    const pivot = values[indices[hi]];
+    let i = lo;
+    for (let j = lo; j < hi; j++) {
+      if (values[indices[j]] <= pivot) {
+        const tmp = indices[i]; indices[i] = indices[j]; indices[j] = tmp;
+        i++;
+      }
+    }
+    const tmp = indices[i]; indices[i] = indices[hi]; indices[hi] = tmp;
+    stack.push(lo, i - 1);
+    stack.push(i + 1, hi);
+  }
+}
+
+/**
+ * Top-N per group: for each category, find the 10 rows with highest amounts.
+ * @param {Int32Array} categories — 0..49
+ * @param {Float64Array} amounts
+ * @param {Int32Array} ids
+ * @param {number} topN
+ * @param {number} numCats
+ * @returns {Int32Array} flat array of top-N ids per group (numCats * topN entries, -1 for empty slots)
+ */
+export function topNPerGroup(categories, amounts, ids, topN = 10, numCats = 50) {
+  const result = new Int32Array(numCats * topN).fill(-1);
+  const mins = new Float64Array(numCats).fill(-Infinity);
+  const counts = new Int32Array(numCats);
+
+  for (let i = 0, n = ids.length; i < n; i++) {
+    const cat = categories[i];
+    const amt = amounts[i];
+    const base = cat * topN;
+    if (counts[cat] < topN) {
+      result[base + counts[cat]] = ids[i];
+      counts[cat]++;
+      if (counts[cat] === topN) {
+        let m = Infinity;
+        for (let j = 0; j < topN; j++) if (amounts[result[base + j]] < m) m = amounts[result[base + j]];
+        mins[cat] = m;
+      }
+    } else if (amt > mins[cat]) {
+      let minIdx = 0, minVal = Infinity;
+      for (let j = 0; j < topN; j++) {
+        if (amounts[result[base + j]] < minVal) { minVal = amounts[result[base + j]]; minIdx = j; }
+      }
+      result[base + minIdx] = ids[i];
+      let m = Infinity;
+      for (let j = 0; j < topN; j++) if (amounts[result[base + j]] < m) m = amounts[result[base + j]];
+      mins[cat] = m;
+    }
+  }
+  return result;
+}
+
+/**
+ * Run all 7 algorithms in sequence against typed data from generateTypedData().
  */
 export function runAll(typedData) {
-  const { amounts, ids, categories, scores, flags, ratings } = typedData;
-
-  let t0, t1;
-
-  t0 = performance.now();
-  const sortResult = sortByAmount(amounts, ids);
-  t1 = performance.now();
-  const sort = { result: sortResult, ms: t1 - t0 };
+  const { amounts, ids, categories, regions, prices, scores, flags, ratings, dates } = typedData;
+  const r = {};
+  let t0;
 
   t0 = performance.now();
-  const groupByResult = groupByCategory(categories, amounts);
-  t1 = performance.now();
-  const groupBy = { result: groupByResult, ms: t1 - t0 };
+  r.sort = { result: sortByAmount(amounts, ids), ms: performance.now() - t0 };
 
   t0 = performance.now();
-  const filterResult = filterRows(amounts, scores, flags, ratings);
-  t1 = performance.now();
-  const filter = { result: filterResult, ms: t1 - t0 };
+  r.groupBy = { result: groupByCategory(categories, amounts), ms: performance.now() - t0 };
 
   t0 = performance.now();
-  const heatmapResult = heatmapColors(scores);
-  t1 = performance.now();
-  const heatmap = { result: heatmapResult, ms: t1 - t0 };
+  r.multiAgg = { result: multiAgg(categories, regions, amounts, prices, scores), ms: performance.now() - t0 };
 
-  return { sort, groupBy, filter, heatmap };
+  t0 = performance.now();
+  r.filter = { result: filterRows(amounts, scores, flags, ratings), ms: performance.now() - t0 };
+
+  t0 = performance.now();
+  r.runningTotal = { result: runningTotal(amounts, dates), ms: performance.now() - t0 };
+
+  t0 = performance.now();
+  r.topN = { result: topNPerGroup(categories, amounts, ids), ms: performance.now() - t0 };
+
+  t0 = performance.now();
+  r.heatmap = { result: heatmapColors(scores), ms: performance.now() - t0 };
+
+  return r;
 }

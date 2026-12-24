@@ -200,12 +200,124 @@ export async function heatmapColors(scores, minScore = 0, maxScore = 100) {
 }
 
 /**
+ * Multi-dimensional group-by aggregation tiled across workers.
+ * Tiles rows; workers compute partial group sums, main thread merges.
+ * @returns {Promise<{ counts: Int32Array, sumAmounts: Float64Array, avgPrices: Float64Array, maxScores: Float64Array }>}
+ */
+export async function multiAgg(categories, regions, amounts, prices, scores, numCats = 50, numRegions = 8) {
+  const pool      = getPool();
+  const numGroups = numCats * numRegions;
+  const ranges    = tileRanges(categories.length, pool.length);
+
+  const results = await Promise.all(ranges.map((range, wi) => {
+    const { start, end } = range;
+    const catSlice = categories.slice(start, end);
+    const regSlice = regions.slice(start, end);
+    const amtSlice = amounts.slice(start, end);
+    const priSlice = prices.slice(start, end);
+    const scrSlice = scores.slice(start, end);
+    return dispatch(pool[wi], {
+      type: 'multiAgg',
+      wasmPkg: WASM_PKG,
+      categories: catSlice,
+      regions:    regSlice,
+      amounts:    amtSlice,
+      prices:     priSlice,
+      scores:     scrSlice,
+      numCats,
+      numRegions,
+    }, [catSlice.buffer, regSlice.buffer, amtSlice.buffer, priSlice.buffer, scrSlice.buffer]);
+  }));
+
+  const counts     = new Int32Array(numGroups);
+  const sumAmounts = new Float64Array(numGroups);
+  const sumPrices  = new Float64Array(numGroups);
+  const maxScores  = new Float64Array(numGroups).fill(-Infinity);
+
+  for (const r of results) {
+    for (let g = 0; g < numGroups; g++) {
+      counts[g]     += r.counts[g];
+      sumAmounts[g] += r.sumAmounts[g];
+      sumPrices[g]  += r.sumPrices[g];
+      if (r.maxScores[g] > maxScores[g]) maxScores[g] = r.maxScores[g];
+    }
+  }
+
+  const avgPrices = new Float64Array(numGroups);
+  for (let g = 0; g < numGroups; g++) {
+    avgPrices[g]  = counts[g] > 0 ? sumPrices[g] / counts[g] : 0;
+    if (!isFinite(maxScores[g])) maxScores[g] = 0;
+  }
+
+  return { counts, sumAmounts, avgPrices, maxScores };
+}
+
+/**
+ * Running total — sequential dependency; cannot be tiled. Runs on a single worker.
+ * @returns {Promise<Float64Array>}
+ */
+export async function runningTotal(amounts, dates) {
+  const pool = getPool();
+  const r = await dispatch(pool[0], {
+    type:    'runningTotal',
+    wasmPkg: WASM_PKG,
+    amounts,
+    dates,
+  }, [amounts.buffer, dates.buffer]);
+  return r.cumSums;
+}
+
+/**
+ * Top-N row IDs per category tiled across workers.
+ * Each worker finds its local top-N; main thread merges with another pass.
+ * @returns {Promise<Int32Array>}  numCats * topN, -1 for empty slots
+ */
+export async function topNPerGroup(categories, amounts, ids, topN = 10, numCats = 50) {
+  const pool   = getPool();
+  const ranges = tileRanges(categories.length, pool.length);
+
+  const results = await Promise.all(ranges.map((range, wi) => {
+    const { start, end } = range;
+    const catSlice = categories.slice(start, end);
+    const amtSlice = amounts.slice(start, end);
+    const idsSlice = ids.slice(start, end);
+    return dispatch(pool[wi], {
+      type:       'topNPerGroup',
+      wasmPkg:    WASM_PKG,
+      categories: catSlice,
+      amounts:    amtSlice,
+      ids:        idsSlice,
+      topN,
+      numCats,
+    }, [catSlice.buffer, amtSlice.buffer, idsSlice.buffer]);
+  }));
+
+  // Merge: for each category, combine all chunk top-N candidates and take global top-N
+  const out = new Int32Array(numCats * topN).fill(-1);
+  for (let c = 0; c < numCats; c++) {
+    // Collect all candidates for this category from all chunks
+    const candidates = [];
+    for (const r of results) {
+      for (let j = 0; j < topN; j++) {
+        const id = r.topN[c * topN + j];
+        if (id !== -1) candidates.push({ id, amt: amounts[id] });
+      }
+    }
+    candidates.sort((a, b) => b.amt - a.amt);
+    for (let j = 0; j < Math.min(candidates.length, topN); j++) {
+      out[c * topN + j] = candidates[j].id;
+    }
+  }
+  return out;
+}
+
+/**
  * Run all 4 algorithms and return { result, ms } for each.
  * @param {{ amounts, ids, categories, scores, flags, ratings }} typedData
  * @returns {Promise<{ sort, groupBy, filter, heatmap }>}
  */
 export async function runAll(typedData) {
-  const { amounts, ids, categories, scores, flags, ratings } = typedData;
+  const { amounts, ids, categories, scores, flags, ratings, regions, prices, dates } = typedData;
 
   let t0, t1;
 
@@ -229,5 +341,20 @@ export async function runAll(typedData) {
   t1 = performance.now();
   const heatmap = { result: heatmapResult, ms: t1 - t0 };
 
-  return { sort, groupBy, filter, heatmap };
+  t0 = performance.now();
+  const multiAggResult = await multiAgg(categories, regions, amounts, prices, scores);
+  t1 = performance.now();
+  const multiAggR = { result: multiAggResult, ms: t1 - t0 };
+
+  t0 = performance.now();
+  const runningTotalResult = await runningTotal(amounts, dates);
+  t1 = performance.now();
+  const runningTotalR = { result: runningTotalResult, ms: t1 - t0 };
+
+  t0 = performance.now();
+  const topNResult = await topNPerGroup(categories, amounts, ids);
+  t1 = performance.now();
+  const topNPerGroupR = { result: topNResult, ms: t1 - t0 };
+
+  return { sort, groupBy, filter, heatmap, multiAgg: multiAggR, runningTotal: runningTotalR, topNPerGroup: topNPerGroupR };
 }

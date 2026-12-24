@@ -45,6 +45,71 @@ self.onmessage = function (e) {
     return;
   }
 
+  if (type === 'multiAgg') {
+    const { categories, regions, amounts, prices, scores, numCats, numRegions } = e.data;
+    const numGroups = numCats * numRegions;
+    const len = categories.length;
+    const counts     = new Int32Array(numGroups);
+    const sumAmounts = new Float64Array(numGroups);
+    const sumPrices  = new Float64Array(numGroups);
+    const maxScores  = new Float64Array(numGroups);
+    for (let g = 0; g < numGroups; g++) maxScores[g] = -Infinity;
+    for (let i = 0; i < len; i++) {
+      const g = categories[i] * numRegions + regions[i];
+      counts[g]++;
+      sumAmounts[g] += amounts[i];
+      sumPrices[g]  += prices[i];
+      if (scores[i] > maxScores[g]) maxScores[g] = scores[i];
+    }
+    self.postMessage({ type: 'multiAgg', counts, sumAmounts, sumPrices, maxScores },
+      [counts.buffer, sumAmounts.buffer, sumPrices.buffer, maxScores.buffer]);
+    return;
+  }
+
+  if (type === 'runningTotal') {
+    const { amounts, dates } = e.data;
+    const len = amounts.length;
+    const indices = new Int32Array(len);
+    for (let i = 0; i < len; i++) indices[i] = i;
+    // sort indices by date ascending (typed sort via temp array)
+    const indicesArr = Array.from(indices);
+    indicesArr.sort((a, b) => dates[a] - dates[b]);
+    const sortedAmounts = new Float64Array(len);
+    const sortedDates   = new Int32Array(len);
+    for (let i = 0; i < len; i++) {
+      sortedAmounts[i] = amounts[indicesArr[i]];
+      sortedDates[i]   = dates[indicesArr[i]];
+    }
+    self.postMessage({ type: 'runningTotal', sortedAmounts, sortedDates },
+      [sortedAmounts.buffer, sortedDates.buffer]);
+    return;
+  }
+
+  if (type === 'topNPerGroup') {
+    const { categories, amounts, ids, topN, numCats } = e.data;
+    const len = categories.length;
+    const topIds     = new Int32Array(numCats * topN).fill(-1);
+    const topAmounts = new Float64Array(numCats * topN).fill(-Infinity);
+    for (let i = 0; i < len; i++) {
+      const cat  = categories[i];
+      const base = cat * topN;
+      const amt  = amounts[i];
+      // find the minimum slot in this category's top-N
+      let minIdx = 0;
+      let minAmt = topAmounts[base];
+      for (let k = 1; k < topN; k++) {
+        if (topAmounts[base + k] < minAmt) { minAmt = topAmounts[base + k]; minIdx = k; }
+      }
+      if (amt > minAmt) {
+        topAmounts[base + minIdx] = amt;
+        topIds[base + minIdx]     = ids[i];
+      }
+    }
+    self.postMessage({ type: 'topNPerGroup', topIds, topAmounts },
+      [topIds.buffer, topAmounts.buffer]);
+    return;
+  }
+
   if (type === 'heatmap') {
     const { scores, minScore, maxScore } = e.data;
     const len = scores.length;

@@ -83,4 +83,41 @@ self.onmessage = async function (e) {
     self.postMessage({ type: 'heatmap', colors }, [colors.buffer]);
     return;
   }
+
+  if (type === 'multiAgg') {
+    const { categories, regions, amounts, prices, scores, numCats, numRegions } = e.data;
+    const flat = fns.table_multi_agg(categories, regions, amounts, prices, scores, numCats, numRegions);
+    // Unpack into partial sums for main-thread merge
+    const numGroups  = numCats * numRegions;
+    const counts     = new Int32Array(numGroups);
+    const sumAmounts = new Float64Array(numGroups);
+    const sumPrices  = new Float64Array(numGroups);
+    const maxScores  = new Float64Array(numGroups);
+    for (let g = 0; g < numGroups; g++) {
+      const base    = g * 4;
+      counts[g]     = flat[base];
+      sumAmounts[g] = flat[base + 1];
+      sumPrices[g]  = flat[base + 2];
+      maxScores[g]  = flat[base + 3];
+    }
+    self.postMessage(
+      { type: 'multiAgg', counts, sumAmounts, sumPrices, maxScores },
+      [counts.buffer, sumAmounts.buffer, sumPrices.buffer, maxScores.buffer],
+    );
+    return;
+  }
+
+  if (type === 'runningTotal') {
+    const { amounts, dates } = e.data;
+    const cumSums = fns.table_running_total(amounts, dates);
+    self.postMessage({ type: 'runningTotal', cumSums }, [cumSums.buffer]);
+    return;
+  }
+
+  if (type === 'topNPerGroup') {
+    const { categories, amounts, ids, topN, numCats } = e.data;
+    const topNResult = fns.table_top_n_per_group(categories, amounts, ids, topN, numCats);
+    self.postMessage({ type: 'topNPerGroup', topN: topNResult }, [topNResult.buffer]);
+    return;
+  }
 };

@@ -6,6 +6,9 @@ import init, {
   table_group_by,
   table_filter,
   table_heatmap,
+  table_multi_agg,
+  table_running_total,
+  table_top_n_per_group,
 } from '../wasm/pkg/compute_wasm.js';
 
 let _ready = null;
@@ -28,6 +31,26 @@ function unpackGroupBy(flat, numCategories) {
     averages[c] = counts[c] > 0 ? sums[c] / counts[c] : 0;
   }
   return { counts, sums, averages };
+}
+
+/**
+ * Unpack flat [count, sumAmt, sumPrice, maxScore, ...] × numGroups.
+ * Computes avgPrices from sumPrice / count.
+ */
+function unpackMultiAgg(flat, numGroups) {
+  const counts     = new Int32Array(numGroups);
+  const sumAmounts = new Float64Array(numGroups);
+  const avgPrices  = new Float64Array(numGroups);
+  const maxScores  = new Float64Array(numGroups);
+  for (let g = 0; g < numGroups; g++) {
+    const base     = g * 4;
+    counts[g]      = flat[base];
+    sumAmounts[g]  = flat[base + 1];
+    const sumPrice = flat[base + 2];
+    maxScores[g]   = flat[base + 3];
+    avgPrices[g]   = counts[g] > 0 ? sumPrice / counts[g] : 0;
+  }
+  return { counts, sumAmounts, avgPrices, maxScores };
 }
 
 // ─── public API ──────────────────────────────────────────────────────────────
@@ -79,12 +102,54 @@ export async function heatmapColors(scores, minScore = 0, maxScore = 100) {
 }
 
 /**
+ * Multi-dimensional group-by aggregation across categories × regions.
+ * @param {Int32Array}   categories
+ * @param {Int32Array}   regions
+ * @param {Float64Array} amounts
+ * @param {Float64Array} prices
+ * @param {Float64Array} scores
+ * @param {number}       numCats    default 50
+ * @param {number}       numRegions default 8
+ * @returns {Promise<{ counts: Int32Array, sumAmounts: Float64Array, avgPrices: Float64Array, maxScores: Float64Array }>}
+ */
+export async function multiAgg(categories, regions, amounts, prices, scores, numCats = 50, numRegions = 8) {
+  await ensureInit();
+  const flat = table_multi_agg(categories, regions, amounts, prices, scores, numCats, numRegions);
+  return unpackMultiAgg(flat, numCats * numRegions);
+}
+
+/**
+ * Cumulative sum of amounts sorted by date ascending.
+ * @param {Float64Array} amounts
+ * @param {Int32Array}   dates
+ * @returns {Promise<Float64Array>}
+ */
+export async function runningTotal(amounts, dates) {
+  await ensureInit();
+  return table_running_total(amounts, dates);
+}
+
+/**
+ * Top-N row IDs per category by highest amount.
+ * @param {Int32Array}   categories
+ * @param {Float64Array} amounts
+ * @param {Int32Array}   ids
+ * @param {number}       topN     default 10
+ * @param {number}       numCats  default 50
+ * @returns {Promise<Int32Array>}  numCats * topN entries, -1 for empty slots
+ */
+export async function topNPerGroup(categories, amounts, ids, topN = 10, numCats = 50) {
+  await ensureInit();
+  return table_top_n_per_group(categories, amounts, ids, topN, numCats);
+}
+
+/**
  * Run all 4 algorithms and return { result, ms } for each.
  * @param {{ amounts, ids, categories, scores, flags, ratings }} typedData
  * @returns {Promise<{ sort, groupBy, filter, heatmap }>}
  */
 export async function runAll(typedData) {
-  const { amounts, ids, categories, scores, flags, ratings } = typedData;
+  const { amounts, ids, categories, scores, flags, ratings, regions, prices, dates } = typedData;
   await ensureInit();
 
   let t0, t1;
@@ -109,5 +174,20 @@ export async function runAll(typedData) {
   t1 = performance.now();
   const heatmap = { result: heatmapResult, ms: t1 - t0 };
 
-  return { sort, groupBy, filter, heatmap };
+  t0 = performance.now();
+  const multiAggFlat = table_multi_agg(categories, regions, amounts, prices, scores, 50, 8);
+  t1 = performance.now();
+  const multiAggResult = { result: unpackMultiAgg(multiAggFlat, 400), ms: t1 - t0 };
+
+  t0 = performance.now();
+  const runningTotalResult = table_running_total(amounts, dates);
+  t1 = performance.now();
+  const runningTotalR = { result: runningTotalResult, ms: t1 - t0 };
+
+  t0 = performance.now();
+  const topNResult = table_top_n_per_group(categories, amounts, ids, 10, 50);
+  t1 = performance.now();
+  const topNPerGroupR = { result: topNResult, ms: t1 - t0 };
+
+  return { sort, groupBy, filter, heatmap, multiAgg: multiAggResult, runningTotal: runningTotalR, topNPerGroup: topNPerGroupR };
 }

@@ -522,6 +522,164 @@ pub fn table_group_by(categories: &[i32], amounts: &[f64], num_categories: usize
     out
 }
 
+// ============================================================
+// Phase 3 Table Benchmark — extra algorithms
+// ============================================================
+
+/// Multi-dimensional group-by + aggregation.
+/// Groups by (category * num_regions + region) → num_cats * num_regions groups.
+/// Returns flat: [count0, sumAmt0, sumPrice0, maxScore0, count1, ...] — 4 values per group.
+#[wasm_bindgen]
+pub fn table_multi_agg(
+    categories:  &[i32],
+    regions:     &[i32],
+    amounts:     &[f64],
+    prices:      &[f64],
+    scores:      &[f64],
+    num_cats:    usize,
+    num_regions: usize,
+) -> Vec<f64> {
+    let num_groups = num_cats * num_regions;
+    let mut counts     = vec![0f64; num_groups];
+    let mut sum_amts   = vec![0f64; num_groups];
+    let mut sum_prices = vec![0f64; num_groups];
+    let mut max_scores = vec![f64::NEG_INFINITY; num_groups];
+
+    let n = categories.len();
+    for i in 0..n {
+        let cat = categories[i] as usize;
+        let reg = regions[i] as usize;
+        if cat < num_cats && reg < num_regions {
+            let g = cat * num_regions + reg;
+            counts[g]     += 1.0;
+            sum_amts[g]   += amounts[i];
+            sum_prices[g] += prices[i];
+            if scores[i] > max_scores[g] { max_scores[g] = scores[i]; }
+        }
+    }
+
+    // Clamp NEG_INFINITY → 0.0 for groups that received no rows
+    for g in 0..num_groups {
+        if counts[g] == 0.0 { max_scores[g] = 0.0; }
+    }
+
+    let mut out = Vec::with_capacity(num_groups * 4);
+    for g in 0..num_groups {
+        out.push(counts[g]);
+        out.push(sum_amts[g]);
+        out.push(sum_prices[g]);
+        out.push(max_scores[g]);
+    }
+    out
+}
+
+/// Running total (cumulative sum of amounts) in ascending date order.
+/// Uses an iterative quicksort — recursive sort would overflow the WASM stack at 2 M rows.
+#[wasm_bindgen]
+pub fn table_running_total(amounts: &[f64], dates: &[i32]) -> Vec<f64> {
+    let n = amounts.len();
+    let mut indices: Vec<usize> = (0..n).collect();
+
+    if n > 1 {
+        // Iterative quicksort on indices keyed by dates[idx]
+        let mut stack: Vec<(usize, usize)> = Vec::with_capacity(64);
+        stack.push((0, n - 1));
+
+        while let Some((lo, hi)) = stack.pop() {
+            if lo >= hi { continue; }
+            let pivot_val = dates[indices[(lo + hi) / 2]];
+            let mut l = lo;
+            let mut r = hi;
+            loop {
+                while dates[indices[l]] < pivot_val { l += 1; }
+                while dates[indices[r]] > pivot_val { r -= 1; }
+                if l >= r { break; }
+                indices.swap(l, r);
+                l += 1;
+                if r == 0 { break; }
+                r -= 1;
+            }
+            if lo < r  { stack.push((lo, r)); }
+            if l  < hi { stack.push((l, hi)); }
+        }
+    }
+
+    let mut cum = Vec::with_capacity(n);
+    let mut running = 0.0f64;
+    for &idx in &indices {
+        running += amounts[idx];
+        cum.push(running);
+    }
+    cum
+}
+
+/// Top-N row IDs per category by highest amount, using a min-heap per category.
+/// Returns flat i32 array of num_cats * top_n entries; -1 for empty slots.
+#[wasm_bindgen]
+pub fn table_top_n_per_group(
+    categories: &[i32],
+    amounts:    &[f64],
+    ids:        &[i32],
+    top_n:      usize,
+    num_cats:   usize,
+) -> Vec<i32> {
+    // Per-category min-heap: (amount, id).  Min at index 0 so we can evict cheaply.
+    let mut heaps: Vec<Vec<(f64, i32)>> = vec![Vec::new(); num_cats];
+
+    let n = categories.len();
+    for i in 0..n {
+        let cat = categories[i] as usize;
+        if cat >= num_cats { continue; }
+        let amt = amounts[i];
+        let id  = ids[i];
+        let heap = &mut heaps[cat];
+
+        if heap.len() < top_n {
+            // Heap not full — push and sift up
+            heap.push((amt, id));
+            let mut pos = heap.len() - 1;
+            while pos > 0 {
+                let parent = (pos - 1) / 2;
+                if heap[pos].0 < heap[parent].0 {
+                    heap.swap(pos, parent);
+                    pos = parent;
+                } else {
+                    break;
+                }
+            }
+        } else if top_n > 0 && amt > heap[0].0 {
+            // Replace min root and sift down
+            heap[0] = (amt, id);
+            let len = heap.len();
+            let mut pos = 0;
+            loop {
+                let left  = 2 * pos + 1;
+                let right = 2 * pos + 2;
+                let mut smallest = pos;
+                if left  < len && heap[left].0  < heap[smallest].0 { smallest = left; }
+                if right < len && heap[right].0 < heap[smallest].0 { smallest = right; }
+                if smallest == pos { break; }
+                heap.swap(pos, smallest);
+                pos = smallest;
+            }
+        }
+    }
+
+    let total = num_cats * top_n;
+    let mut out = vec![-1i32; total];
+    for (c, heap) in heaps.iter().enumerate() {
+        // Sort descending so slot 0 holds the highest amount
+        let mut sorted = heap.clone();
+        sorted.sort_unstable_by(|a, b| {
+            b.0.partial_cmp(&a.0).unwrap_or(core::cmp::Ordering::Equal)
+        });
+        for (j, &(_, id)) in sorted.iter().enumerate() {
+            out[c * top_n + j] = id;
+        }
+    }
+    out
+}
+
 /// Filter rows: amount > 500 AND score > 50 AND flag == 1 AND rating >= 3.
 /// Returns matching row indices.
 #[wasm_bindgen]

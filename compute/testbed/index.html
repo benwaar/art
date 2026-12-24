@@ -17,8 +17,8 @@
       .canvas-slot canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
       .canvas-slot .placeholder {
         width: 100%; aspect-ratio: 4/3; border-radius: 4px;
-        background: rgba(128,128,128,0.12); display: flex; align-items: center;
-        justify-content: center; color: var(--ui-muted, #555); font-size: 0.85rem;
+        background: var(--ui-bg-card); display: flex; align-items: center;
+        justify-content: center; color: var(--ui-text-muted); font-size: 0.85rem;
         font-style: italic;
       }
       .canvas-slot canvas { display: none; }
@@ -27,52 +27,52 @@
       .controls label { font-size: 0.85rem; }
       .unsupported {
         display: flex; align-items: center; justify-content: center;
-        min-height: 200px; color: var(--ui-muted, #888); font-style: italic;
+        min-height: 200px; color: var(--ui-text-muted); font-style: italic;
       }
       .effect-section { display: none; }
       .effect-section.active { display: block; }
       .effect-tabs { padding: 1rem 1rem 0; display: flex; gap: 0.5rem; }
       .effect-tabs button {
-        padding: 0.5rem 1rem; border: 1px solid var(--ui-border, #444);
+        padding: 0.5rem 1rem; border: 1px solid var(--ui-border);
         border-radius: 4px; background: transparent; color: inherit; cursor: pointer;
       }
-      .effect-tabs button.active { background: var(--ui-accent, #4466aa); border-color: var(--ui-accent, #4466aa); }
+      .effect-tabs button.active { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
       .bench-slot { position: relative; }
       .bench-slot h3 { margin: 0 0 0.25rem; font-size: 0.9rem; }
       .bench-slot .result-box {
         width: 100%; min-height: 120px; border-radius: 4px;
-        background: rgba(128,128,128,0.12); display: flex; align-items: center;
-        justify-content: center; color: var(--ui-muted, #555); font-size: 0.85rem;
+        background: var(--ui-bg-card); display: flex; align-items: center;
+        justify-content: center; color: var(--ui-text-muted); font-size: 0.85rem;
         font-style: italic; flex-direction: column; gap: 0.25rem;
       }
       .bench-slot .result-box.done {
-        background: rgba(68,102,170,0.12); color: var(--ui-text, #ccc);
+        background: var(--ui-bg-card); color: var(--ui-text);
         font-style: normal; font-variant-numeric: tabular-nums;
       }
       .bench-slot .result-box.na {
         background: repeating-linear-gradient(
-          -45deg, rgba(128,128,128,0.08), rgba(128,128,128,0.08) 8px,
-          rgba(128,128,128,0.16) 8px, rgba(128,128,128,0.16) 16px
+          -45deg, var(--ui-bg-card), var(--ui-bg-card) 8px,
+          var(--ui-bg-stage) 8px, var(--ui-bg-stage) 16px
         );
-        color: var(--ui-muted, #666);
+        color: var(--ui-text-muted);
       }
-      .bench-slot .result-box .time { font-size: 1.4rem; font-weight: 600; }
-      .bench-slot .result-box .detail { font-size: 0.75rem; opacity: 0.7; }
+      .bench-slot .result-box .time { font-size: 1.4rem; font-weight: 600; color: var(--ui-text-heading); }
+      .bench-slot .result-box .detail { font-size: 0.75rem; color: var(--ui-text-muted); }
       .algo-selector { display: flex; gap: 0.5rem; flex-wrap: wrap; }
       .algo-selector button {
-        padding: 0.35rem 0.75rem; border: 1px solid var(--ui-border, #444);
+        padding: 0.35rem 0.75rem; border: 1px solid var(--ui-border);
         border-radius: 4px; background: transparent; color: inherit;
         cursor: pointer; font-size: 0.8rem;
       }
-      .algo-selector button.active { background: var(--ui-accent, #4466aa); border-color: var(--ui-accent, #4466aa); }
-      .footer { padding: 1rem; text-align: center; font-size: 0.85rem; color: var(--ui-muted, #888); }
+      .algo-selector button.active { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
+      .footer { padding: 1rem; text-align: center; font-size: 0.85rem; color: var(--ui-text-muted); }
       .footer a { color: inherit; }
     </style>
   </head>
   <body>
     <h1 style="padding: 1rem 1rem 0">Compute testbed</h1>
-    <p style="padding: 0 1rem; max-width: 50rem; color: var(--ui-muted, #888)">
-      Same effect rendered eight ways. Compare visual output and render time.
+    <p style="padding: 0 1rem; max-width: 50rem; color: var(--ui-text-muted)">
+      Eight compute paths compared — pixel effects and tabular data, side by side.
     </p>
 
     <div class="effect-tabs">
@@ -119,15 +119,19 @@
     <div class="effect-section" id="section-table">
       <div class="controls">
         <label>Rows: <select id="t-rows">
-          <option value="50000">50k</option>
           <option value="200000" selected>200k</option>
           <option value="500000">500k</option>
+          <option value="1000000">1M</option>
+          <option value="2000000">2M</option>
         </select></label>
         <div class="algo-selector">
           <button class="active" data-algo="overall">Overall</button>
           <button data-algo="sort">Sort</button>
           <button data-algo="groupBy">Group-by</button>
+          <button data-algo="multiAgg">Multi-agg</button>
           <button data-algo="filter">Filter</button>
+          <button data-algo="runningTotal">Running total</button>
+          <button data-algo="topN">Top-N/group</button>
           <button data-algo="heatmap">Heatmap</button>
         </div>
         <button id="run-table">Benchmark all</button>

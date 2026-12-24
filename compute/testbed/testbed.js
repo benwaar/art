@@ -185,7 +185,9 @@ async function runNoiseGPU() {
 
 const settle = () => new Promise(r => setTimeout(r, 200));
 
+let noiseRenderersReady = false;
 async function renderAllNoise() {
+  if (!noiseRenderersReady) { await initNoiseRenderers(); noiseRenderersReady = true; }
   runNoiseCPU(); await settle();
   runNoiseGL(); await settle();
   await runNoiseImageData('workers', 'Workers'); await settle();
@@ -321,7 +323,9 @@ async function runRefractGPU() {
   renderBadge($('rf-slot-gpu'), ms, 'GPU');
 }
 
+let refractRenderersReady = false;
 async function renderAllRefract() {
+  if (!refractRenderersReady) { await initRefractRenderers(); refractRenderersReady = true; }
   await runRefractCPU(); await settle();
   await runRefractGL(); await settle();
   await runRefractImageData('workers', 'Workers'); await settle();
@@ -348,7 +352,7 @@ const TABLE_ENGINES = [
   { id: 'gpu',              label: 'WebGPU (compute)' },
 ];
 
-const ALGOS = ['overall', 'sort', 'groupBy', 'filter', 'heatmap'];
+const ALGOS = ['overall', 'sort', 'groupBy', 'multiAgg', 'filter', 'runningTotal', 'topN', 'heatmap'];
 let currentAlgo = 'overall';
 let tableData = null;
 const tableEngines = {};
@@ -394,25 +398,50 @@ function resetTableResults() {
   }
 }
 
+const tick = () => new Promise(r => setTimeout(r, 0));
+
 async function runTableCPU() {
   if (!tableData) return;
   const results = {};
-  if (currentAlgo === 'overall' || currentAlgo === 'sort') {
+  const all = currentAlgo === 'overall';
+  if (all || currentAlgo === 'sort') {
+    await tick();
     const t0 = performance.now();
     cpuAlgos.sortByAmount(tableData.amounts, tableData.ids);
     results.sort = { ms: performance.now() - t0 };
   }
-  if (currentAlgo === 'overall' || currentAlgo === 'groupBy') {
+  if (all || currentAlgo === 'groupBy') {
+    await tick();
     const t0 = performance.now();
     cpuAlgos.groupByCategory(tableData.categories, tableData.amounts);
     results.groupBy = { ms: performance.now() - t0 };
   }
-  if (currentAlgo === 'overall' || currentAlgo === 'filter') {
+  if (all || currentAlgo === 'multiAgg') {
+    await tick();
+    const t0 = performance.now();
+    cpuAlgos.multiAgg(tableData.categories, tableData.regions, tableData.amounts, tableData.prices, tableData.scores);
+    results.multiAgg = { ms: performance.now() - t0 };
+  }
+  if (all || currentAlgo === 'filter') {
+    await tick();
     const t0 = performance.now();
     cpuAlgos.filterRows(tableData.amounts, tableData.scores, tableData.flags, tableData.ratings);
     results.filter = { ms: performance.now() - t0 };
   }
-  if (currentAlgo === 'overall' || currentAlgo === 'heatmap') {
+  if (all || currentAlgo === 'runningTotal') {
+    await tick();
+    const t0 = performance.now();
+    cpuAlgos.runningTotal(tableData.amounts, tableData.dates);
+    results.runningTotal = { ms: performance.now() - t0 };
+  }
+  if (all || currentAlgo === 'topN') {
+    await tick();
+    const t0 = performance.now();
+    cpuAlgos.topNPerGroup(tableData.categories, tableData.amounts, tableData.ids);
+    results.topN = { ms: performance.now() - t0 };
+  }
+  if (all || currentAlgo === 'heatmap') {
+    await tick();
     const t0 = performance.now();
     cpuAlgos.heatmapColors(tableData.scores);
     results.heatmap = { ms: performance.now() - t0 };
@@ -423,14 +452,17 @@ async function runTableCPU() {
 async function runTableEngine(engineId, engine) {
   if (!tableData || !engine) return;
   const results = {};
-  const algos = currentAlgo === 'overall' ? ['sort', 'groupBy', 'filter', 'heatmap'] : [currentAlgo];
+  const algos = currentAlgo === 'overall' ? ['sort', 'groupBy', 'multiAgg', 'filter', 'runningTotal', 'topN', 'heatmap'] : [currentAlgo];
   for (const algo of algos) {
     const t0 = performance.now();
     try {
       switch (algo) {
         case 'sort': await engine.sortByAmount(tableData.amounts, tableData.ids); break;
         case 'groupBy': await engine.groupByCategory(tableData.categories, tableData.amounts); break;
+        case 'multiAgg': await engine.multiAgg(tableData.categories, tableData.regions, tableData.amounts, tableData.prices, tableData.scores); break;
         case 'filter': await engine.filterRows(tableData.amounts, tableData.scores, tableData.flags, tableData.ratings); break;
+        case 'runningTotal': await engine.runningTotal(tableData.amounts, tableData.dates); break;
+        case 'topN': await engine.topNPerGroup(tableData.categories, tableData.amounts, tableData.ids); break;
         case 'heatmap': await engine.heatmapColors(tableData.scores); break;
       }
       results[algo] = { ms: performance.now() - t0 };
@@ -443,12 +475,12 @@ async function runTableEngine(engineId, engine) {
 
 async function initTableEngines() {
   const loaders = {
-    workers: () => import('./table-workers.js'),
+    // workers: () => import('./table-workers.js'),
     wasm:    () => import('./table-wasm.js'),
-    'wasm-workers': () => import('./table-wasm-workers.js'),
-    'wasm-simd':    () => import('./table-wasm-simd.js'),
-    'wasm-simd-workers': () => import('./table-wasm-simd-workers.js'),
-    gpu: () => import('./table-gpu.js'),
+    // 'wasm-workers': () => import('./table-wasm-workers.js'),
+    // 'wasm-simd':    () => import('./table-wasm-simd.js'),
+    // 'wasm-simd-workers': () => import('./table-wasm-simd-workers.js'),
+    // gpu: () => import('./table-gpu.js'),
   };
   for (const [id, loader] of Object.entries(loaders)) {
     try {
@@ -462,10 +494,37 @@ async function initTableEngines() {
   }
 }
 
+let tableRowCount = 0;
+
+async function ensureTableData() {
+  const rowCount = Number($('t-rows').value);
+  if (tableData && tableRowCount === rowCount) return;
+  for (const e of TABLE_ENGINES) {
+    if (e.na) continue;
+    const box = $(`tb-res-${e.id}`);
+    if (box) { box.className = 'result-box'; box.textContent = `Generating ${(rowCount/1000)|0}k rows…`; }
+  }
+  await new Promise(r => setTimeout(r, 50));
+  tableData = generateTypedData(rowCount);
+  tableRowCount = rowCount;
+  await settle();
+}
+
+let tableEnginesReady = false;
+
 async function benchmarkAllTable() {
   resetTableResults();
-  const rowCount = Number($('t-rows').value);
-  tableData = generateTypedData(rowCount);
+  if (!tableEnginesReady) {
+    for (const e of TABLE_ENGINES) {
+      if (e.na) continue;
+      const box = $(`tb-res-${e.id}`);
+      if (box) { box.className = 'result-box'; box.textContent = 'Loading engines…'; }
+    }
+    await new Promise(r => setTimeout(r, 50));
+    await initTableEngines();
+    tableEnginesReady = true;
+  }
+  await ensureTableData();
 
   await runTableCPU(); await settle();
   for (const e of TABLE_ENGINES) {
@@ -481,8 +540,8 @@ async function main() {
   await loadNoiseImage();
   await Promise.all([loadRefractPhoto(), loadRefractStyle()]);
 
-  // Init all renderers
-  await Promise.all([initNoiseGL(), initNoiseGPU(), initNoiseRenderers(), initRefractRenderers(), initTableEngines()]);
+  // Init GL and GPU eagerly (small); defer WASM/Workers to first render
+  await Promise.all([initNoiseGL(), initNoiseGPU()]);
 
   // Event wiring — render only on button click
   $('run-noise').addEventListener('click', renderAllNoise);
@@ -497,6 +556,7 @@ async function main() {
   });
 
   $('run-table').addEventListener('click', benchmarkAllTable);
+  $('t-rows').addEventListener('change', () => { tableRowCount = 0; resetTableResults(); });
   document.querySelectorAll('.algo-selector button').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.algo-selector button').forEach(b => b.classList.remove('active'));
