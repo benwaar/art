@@ -67,27 +67,31 @@ Extracted from `shaders/player/player.js` (working WebGL2 pipeline) + new WebGPU
 
 ### Phase 1 — Natural Noise (simpler effect first)
 - [x] **1a. Web Workers renderer** — `natural-noise/code/nn-renderer-workers.js`. Tile the image into N chunks, post each to a worker, combine results. Shared worker script in `compute/worker-tile.js`.
-- [ ] **1b. WASM renderer** — Rust crate `compute/wasm/`. Port the render (greyscale → transfer → band → palette) to Rust. Expose via wasm-bindgen. Build with `wasm-pack build --target web`. JS wrapper `natural-noise/code/nn-renderer-wasm.js`.
-- [ ] **1c. WASM + Workers renderer** — `natural-noise/code/nn-renderer-wasm-workers.js`. Instantiate the WASM module in each worker, tile the image.
-- [ ] **1d. WASM + SIMD renderer** — same Rust crate, feature-gated SIMD path using `core::simd`. Build with `RUSTFLAGS='-C target-feature=+simd128'`. Processes 4 pixels per lane. JS wrapper `natural-noise/code/nn-renderer-wasm-simd.js`.
-- [ ] **1e. WASM + SIMD + Workers renderer** — `natural-noise/code/nn-renderer-wasm-simd-workers.js`. SIMD-enabled WASM in workers. The full CPU stack.
+- [x] **1b. WASM renderer** — Rust crate `compute/wasm/`. Port the render (greyscale → transfer → band → palette) to Rust. Expose via wasm-bindgen. Build with `wasm-pack build --target web`. JS wrapper `natural-noise/code/nn-renderer-wasm.js`.
+- [x] **1c. WASM + Workers renderer** — `natural-noise/code/nn-renderer-wasm-workers.js`. Instantiate the WASM module in each worker, tile the image. Shared module worker `compute/worker-wasm-tile.js`.
+- [x] **1d. WASM + SIMD renderer** — same Rust crate, feature-gated SIMD path using `core::simd`. Build with `RUSTFLAGS='-C target-feature=+simd128'`. Processes 4 pixels per lane. JS wrapper `natural-noise/code/nn-renderer-wasm-simd.js`.
+- [x] **1e. WASM + SIMD + Workers renderer** — `natural-noise/code/nn-renderer-wasm-simd-workers.js`. SIMD-enabled WASM in workers. The full CPU stack.
 - [x] **1f. WebGL2 renderer** — `natural-noise/code/nn-renderer-gl.js` + `natural-noise.frag`. Imports `compute/gl.js`.
 - [x] **1g. WebGPU renderer** — `natural-noise/code/nn-renderer-gpu.js` + `natural-noise.wgsl`. Imports `compute/gpu.js`.
 - [x] **1h. Dropdown + timing** — add renderer `<select>` to `studio.html` with all eight options. Each swaps the render path. Timing via `compute/timing.js`. Verify visual parity.
 
 ### Phase 2 — Refract (harder: blur + neural net)
-- [ ] **2a. Web Workers renderer** — tile the neural net forward pass across workers.
-- [ ] **2b. WASM renderer** — port `blurRgb` + `makeNet`/`forward` to Rust.
-- [ ] **2c. WASM + Workers renderer** — WASM net forward in workers.
-- [ ] **2d. WASM + SIMD renderer** — SIMD-vectorised blur and matrix multiply.
-- [ ] **2e. WASM + SIMD + Workers renderer** — full CPU stack for refract.
-- [ ] **2f. WebGL2 renderer** — FBO ping-pong blur + neural net forward in GLSL.
-- [ ] **2g. WebGPU renderer** — blur + neural net as compute shaders.
-- [ ] **2h. Dropdown + timing** — same pattern as natural-noise.
+- [x] **2a. Web Workers renderer** — tile the neural net forward pass across workers.
+- [x] **2b. WASM renderer** — port `blurRgb` + `makeNet`/`forward` to Rust.
+- [x] **2c. WASM + Workers renderer** — WASM net forward in workers.
+- [x] **2d. WASM + SIMD renderer** — SIMD-vectorised blur and matrix multiply.
+- [x] **2e. WASM + SIMD + Workers renderer** — full CPU stack for refract.
+- [x] **2f. WebGL2 renderer** — FBO ping-pong blur + neural net forward in GLSL.
+- [x] **2g. WebGPU renderer** — blur + neural net as compute shaders.
+- [x] **2h. Dropdown + timing** — same pattern as natural-noise.
+- [x] **2i. Testbed tabs** — both Natural Noise and Refract in testbed with tabs.
+- [x] **2j. Fair timing** — sequential rendering (one at a time), remove CPU cache for equal work.
 
-### Phase 3 — Shared memory blur (where compute shines)
-- [ ] **3a. Tiled blur with shared memory** — refract's blur in `refract.wgsl` gets a `var<workgroup>` tile cache. Compare naive vs tiled. Record both timings.
-- [ ] **3b. Optional: median or erosion** — neighbourhood filter that can't be done in a fragment shader.
+### Phase 3 — Table rendering from mock API data
+- [ ] **3a. Mock API + data model** — a small mock REST endpoint (or JSON file) returning tabular data (rows × columns). Generic dataset — no product-specific references.
+- [ ] **3b. CPU renderer** — render the table to canvas using 2D context. Measure layout + paint.
+- [ ] **3c. Apply all 8 engines** — whichever compute paths make sense for table rendering (sorting, aggregation, cell colouring). Some engines may not apply — document which and why.
+- [ ] **3d. Timing comparison** — same testbed pattern: sequential, one at a time, timing badges.
 
 ### Phase 4 — Write-up + site integration
 - [ ] **4a. Explainer page** — `compute/docs/comparison.md` (or HTML). Timings table, what each approach taught, when to use which. Audience: web developers curious about compute in the browser.
@@ -102,14 +106,14 @@ Collect after each step. Fill in as we go.
 |---|---|---|
 | CPU — p5 get/set (original) | ~2400 ms | — |
 | CPU — pixels[] (step 0d) | ~39 ms | — |
-| CPU — getImageData (current) | — | ~1455 ms |
-| Web Workers (N tiles) | ~36 ms | |
-| WASM (Rust, main thread) | | |
-| WASM + Workers (Rust, N tiles) | | |
-| WASM + SIMD | | |
-| WASM + SIMD + Workers | | |
-| WebGL2 fragment shader | ~3 ms | |
-| WebGPU compute shader | ~10-16 ms | |
+| CPU — getImageData (current) | — | ~3404 ms |
+| Web Workers (N tiles) | ~36 ms | ~727 ms |
+| WASM (Rust, main thread) | ~23 ms | ~6894 ms |
+| WASM + Workers (Rust, N tiles) | ~29 ms | ~1597 ms |
+| WASM + SIMD | ~24 ms | ~4751 ms |
+| WASM + SIMD + Workers | ~32 ms | ~898 ms |
+| WebGL2 fragment shader | ~3 ms | ~10 ms |
+| WebGPU compute shader | ~10-16 ms | ~344 ms |
 | WebGPU compute + blur (naive) | — | |
 | WebGPU compute + blur (shared mem) | — | |
 
