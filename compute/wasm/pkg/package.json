@@ -1,0 +1,15 @@
+{
+  "name": "compute-wasm",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "compute_wasm_bg.wasm",
+    "compute_wasm.js",
+    "compute_wasm.d.ts"
+  ],
+  "main": "compute_wasm.js",
+  "types": "compute_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
