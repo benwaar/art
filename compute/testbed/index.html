@@ -47,7 +47,7 @@
   <body>
     <h1 style="padding: 1rem 1rem 0">Compute testbed</h1>
     <p style="padding: 0 1rem; max-width: 50rem; color: var(--ui-muted, #888)">
-      Same effect — greyscale, transfer function, palette lookup — rendered three ways.
+      Same effect — greyscale, transfer function, palette lookup — rendered eight ways.
       Compare visual output and render time.
     </p>
     <div class="controls">
@@ -65,6 +65,26 @@
       <div class="canvas-slot" id="slot-cpu">
         <h3>CPU (JS)</h3>
         <canvas id="c-cpu"></canvas>
+      </div>
+      <div class="canvas-slot" id="slot-workers">
+        <h3>Web Workers</h3>
+        <canvas id="c-workers"></canvas>
+      </div>
+      <div class="canvas-slot" id="slot-wasm">
+        <h3>WASM (Rust)</h3>
+        <canvas id="c-wasm"></canvas>
+      </div>
+      <div class="canvas-slot" id="slot-wasm-workers">
+        <h3>WASM + Workers</h3>
+        <canvas id="c-wasm-workers"></canvas>
+      </div>
+      <div class="canvas-slot" id="slot-wasm-simd">
+        <h3>WASM + SIMD</h3>
+        <canvas id="c-wasm-simd"></canvas>
+      </div>
+      <div class="canvas-slot" id="slot-wasm-simd-workers">
+        <h3>WASM + SIMD + Workers</h3>
+        <canvas id="c-wasm-simd-workers"></canvas>
       </div>
       <div class="canvas-slot" id="slot-gl">
         <h3>WebGL2 (fragment shader)</h3>

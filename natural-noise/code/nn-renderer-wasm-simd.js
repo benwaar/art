@@ -8,7 +8,7 @@
 //   RUSTFLAGS='-C target-feature=+simd128' \
 //     wasm-pack build --target web --release -- --features simd
 
-import init, { render_simd as wasmRenderSimd } from '../../compute/wasm/pkg/compute_wasm.js';
+import init, { render_simd as wasmRenderSimd } from '../../compute/wasm/pkg-simd/compute_wasm.js';
 
 // Module-level init promise — shared with the scalar module if both are loaded
 // (browsers cache the WASM instantiation).

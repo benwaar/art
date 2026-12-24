@@ -1,15 +1,20 @@
-// compute/testbed/testbed.js — wires CPU, WebGL2, and WebGPU renderers on the same image.
+// compute/testbed/testbed.js — wires all 8 renderers on the same image.
 import { renderCPU } from './baseline-cpu.js';
 import { timeSync, renderBadge } from '../timing.js';
 
 const $ = (id) => document.getElementById(id);
 
 const cpuCanvas = $('c-cpu');
+const workersCanvas = $('c-workers');
+const wasmCanvas = $('c-wasm');
+const wasmWorkersCanvas = $('c-wasm-workers');
+const wasmSimdCanvas = $('c-wasm-simd');
+const wasmSimdWorkersCanvas = $('c-wasm-simd-workers');
 const glCanvas = $('c-gl');
 const gpuCanvas = $('c-gpu');
 
 let sourceImageData = null;
-let sourceCanvas = null; // holds original image for GL texture upload
+let sourceCanvas = null;
 
 function getParams() {
   return {
@@ -30,6 +35,32 @@ function runCPU() {
   cpuCanvas.height = result.height;
   cpuCanvas.getContext('2d').putImageData(result, 0, 0);
   renderBadge($('slot-cpu'), ms, 'CPU');
+}
+
+// --- ImageData-based renderers (Workers, WASM variants) ---
+
+let workersRenderer = null;
+let wasmRenderer = null;
+let wasmWorkersRenderer = null;
+let wasmSimdRenderer = null;
+let wasmSimdWorkersRenderer = null;
+
+async function initImageDataRenderers() {
+  try { workersRenderer = await import('../../natural-noise/code/nn-renderer-workers.js'); } catch (e) { $('slot-workers').innerHTML += `<div class="unsupported">${e.message}</div>`; }
+  try { wasmRenderer = await import('../../natural-noise/code/nn-renderer-wasm.js'); } catch (e) { $('slot-wasm').innerHTML += `<div class="unsupported">${e.message}</div>`; }
+  try { wasmWorkersRenderer = await import('../../natural-noise/code/nn-renderer-wasm-workers.js'); } catch (e) { $('slot-wasm-workers').innerHTML += `<div class="unsupported">${e.message}</div>`; }
+  try { wasmSimdRenderer = await import('../../natural-noise/code/nn-renderer-wasm-simd.js'); } catch (e) { $('slot-wasm-simd').innerHTML += `<div class="unsupported">${e.message}</div>`; }
+  try { wasmSimdWorkersRenderer = await import('../../natural-noise/code/nn-renderer-wasm-simd-workers.js'); } catch (e) { $('slot-wasm-simd-workers').innerHTML += `<div class="unsupported">${e.message}</div>`; }
+}
+
+async function runImageDataRenderer(renderer, canvas, slotId, label) {
+  if (!renderer || !sourceImageData) return;
+  const t0 = performance.now();
+  const result = await renderer.render(sourceImageData, getParams());
+  const ms = performance.now() - t0;
+  canvas.width = result.width; canvas.height = result.height;
+  canvas.getContext('2d').putImageData(result, 0, 0);
+  renderBadge($(slotId), ms, label);
 }
 
 // --- WebGL2 renderer (placeholder until phase 1a) ---
@@ -290,13 +321,19 @@ async function loadTestImage() {
 async function renderAll() {
   runCPU();
   runGL();
-  await runGPU();
+  await Promise.all([
+    runImageDataRenderer(workersRenderer, workersCanvas, 'slot-workers', 'Workers'),
+    runImageDataRenderer(wasmRenderer, wasmCanvas, 'slot-wasm', 'WASM'),
+    runImageDataRenderer(wasmWorkersRenderer, wasmWorkersCanvas, 'slot-wasm-workers', 'WASM+W'),
+    runImageDataRenderer(wasmSimdRenderer, wasmSimdCanvas, 'slot-wasm-simd', 'SIMD'),
+    runImageDataRenderer(wasmSimdWorkersRenderer, wasmSimdWorkersCanvas, 'slot-wasm-simd-workers', 'SIMD+W'),
+    runGPU(),
+  ]);
 }
 
 async function main() {
   await loadTestImage();
-  await initGL();
-  await initGPU();
+  await Promise.all([initGL(), initGPU(), initImageDataRenderers()]);
   await renderAll();
 
   $('run').addEventListener('click', () => renderAll());

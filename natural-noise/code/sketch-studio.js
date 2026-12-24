@@ -65,13 +65,12 @@ function setup() {
   selectRenderer = addControl(createSelect());
   selectRenderer.option('CPU (JS)');
   selectRenderer.option('Web Workers');
+  selectRenderer.option('WASM (Rust)');
+  selectRenderer.option('WASM + Workers');
+  selectRenderer.option('WASM + SIMD');
+  selectRenderer.option('WASM + SIMD + Workers');
   selectRenderer.option('WebGL2 (fragment)');
   selectRenderer.option('WebGPU (compute)');
-  // WASM options added when crate is built:
-  // selectRenderer.option('WASM (Rust)');
-  // selectRenderer.option('WASM + Workers');
-  // selectRenderer.option('WASM + SIMD');
-  // selectRenderer.option('WASM + SIMD + Workers');
   selectRenderer.changed(() => {
     switchRenderer(selectRenderer.value());
     needsRedraw = true;
@@ -152,6 +151,14 @@ async function ensureRenderer(id) {
   try {
     if (id === 'workers') {
       renderers[id] = await import('./nn-renderer-workers.js');
+    } else if (id === 'wasm') {
+      renderers[id] = await import('./nn-renderer-wasm.js');
+    } else if (id === 'wasm-workers') {
+      renderers[id] = await import('./nn-renderer-wasm-workers.js');
+    } else if (id === 'wasm-simd') {
+      renderers[id] = await import('./nn-renderer-wasm-simd.js');
+    } else if (id === 'wasm-simd-workers') {
+      renderers[id] = await import('./nn-renderer-wasm-simd-workers.js');
     } else if (id === 'gl') {
       const mod = await import('./nn-renderer-gl.js');
       await mod.init(altCanvas);
@@ -161,7 +168,6 @@ async function ensureRenderer(id) {
       await mod.init(altCanvas);
       renderers[id] = mod;
     }
-    // WASM variants will be added here
   } catch (e) {
     console.error(`Failed to init renderer "${id}":`, e);
     statusEl.html(`Error: ${e.message}`);
@@ -259,7 +265,8 @@ async function renderAlt() {
   if (!r) return;
 
   const t0 = performance.now();
-  if (currentRenderer === 'workers') {
+  const imageDataRenderers = ['workers', 'wasm', 'wasm-workers', 'wasm-simd', 'wasm-simd-workers'];
+  if (imageDataRenderers.includes(currentRenderer)) {
     const imgData = getSourceImageData();
     const result = await r.render(imgData, params);
     altCanvas.width = result.width; altCanvas.height = result.height;

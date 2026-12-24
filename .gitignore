@@ -4,3 +4,6 @@ NEXT.md
 __pycache__/
 refract/.python-version
 refract/outputs/
+compute/wasm/pkg/
+compute/wasm/pkg-simd/
+compute/wasm/target/
