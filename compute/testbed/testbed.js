@@ -332,6 +332,148 @@ async function renderAllRefract() {
   await runRefractGPU();
 }
 
+// ==== Table benchmarks ====
+
+import { generateTypedData } from './mock-data.js';
+import * as cpuAlgos from './table-algos.js';
+
+const TABLE_ENGINES = [
+  { id: 'cpu',              label: 'CPU (JS)' },
+  { id: 'workers',          label: 'Web Workers' },
+  { id: 'wasm',             label: 'WASM (Rust)' },
+  { id: 'wasm-workers',     label: 'WASM + Workers' },
+  { id: 'wasm-simd',        label: 'WASM + SIMD' },
+  { id: 'wasm-simd-workers',label: 'WASM + SIMD + Workers' },
+  { id: 'gl',               label: 'WebGL2 (fragment)', na: true },
+  { id: 'gpu',              label: 'WebGPU (compute)' },
+];
+
+const ALGOS = ['overall', 'sort', 'groupBy', 'filter', 'heatmap'];
+let currentAlgo = 'overall';
+let tableData = null;
+const tableEngines = {};
+
+function buildTableGrid() {
+  const grid = $('grid-table');
+  for (const e of TABLE_ENGINES) {
+    const slot = document.createElement('div');
+    slot.className = 'bench-slot';
+    slot.id = `tb-slot-${e.id}`;
+    if (e.na) {
+      slot.innerHTML = `<h3>${e.label}</h3><div class="result-box na">N/A — fragment shaders aren't designed for tabular data</div>`;
+    } else {
+      slot.innerHTML = `<h3>${e.label}</h3><div class="result-box" id="tb-res-${e.id}">Click Benchmark all</div>`;
+    }
+    grid.appendChild(slot);
+  }
+}
+
+buildTableGrid();
+
+function showTableResult(engineId, algoResults) {
+  const box = $(`tb-res-${engineId}`);
+  if (!box) return;
+  box.className = 'result-box done';
+  if (currentAlgo === 'overall') {
+    const total = Object.values(algoResults).reduce((s, v) => s + v.ms, 0);
+    box.innerHTML = `<span class="time">${total.toFixed(1)} ms</span>`
+      + Object.entries(algoResults).map(([k, v]) => `<span class="detail">${k}: ${v.ms.toFixed(1)} ms</span>`).join('');
+  } else {
+    const r = algoResults[currentAlgo];
+    if (r) {
+      box.innerHTML = `<span class="time">${r.ms.toFixed(1)} ms</span><span class="detail">${currentAlgo}</span>`;
+    }
+  }
+}
+
+function resetTableResults() {
+  for (const e of TABLE_ENGINES) {
+    if (e.na) continue;
+    const box = $(`tb-res-${e.id}`);
+    if (box) { box.className = 'result-box'; box.textContent = 'Click Benchmark all'; }
+  }
+}
+
+async function runTableCPU() {
+  if (!tableData) return;
+  const results = {};
+  if (currentAlgo === 'overall' || currentAlgo === 'sort') {
+    const t0 = performance.now();
+    cpuAlgos.sortByAmount(tableData.amounts, tableData.ids);
+    results.sort = { ms: performance.now() - t0 };
+  }
+  if (currentAlgo === 'overall' || currentAlgo === 'groupBy') {
+    const t0 = performance.now();
+    cpuAlgos.groupByCategory(tableData.categories, tableData.amounts);
+    results.groupBy = { ms: performance.now() - t0 };
+  }
+  if (currentAlgo === 'overall' || currentAlgo === 'filter') {
+    const t0 = performance.now();
+    cpuAlgos.filterRows(tableData.amounts, tableData.scores, tableData.flags, tableData.ratings);
+    results.filter = { ms: performance.now() - t0 };
+  }
+  if (currentAlgo === 'overall' || currentAlgo === 'heatmap') {
+    const t0 = performance.now();
+    cpuAlgos.heatmapColors(tableData.scores);
+    results.heatmap = { ms: performance.now() - t0 };
+  }
+  showTableResult('cpu', results);
+}
+
+async function runTableEngine(engineId, engine) {
+  if (!tableData || !engine) return;
+  const results = {};
+  const algos = currentAlgo === 'overall' ? ['sort', 'groupBy', 'filter', 'heatmap'] : [currentAlgo];
+  for (const algo of algos) {
+    const t0 = performance.now();
+    try {
+      switch (algo) {
+        case 'sort': await engine.sortByAmount(tableData.amounts, tableData.ids); break;
+        case 'groupBy': await engine.groupByCategory(tableData.categories, tableData.amounts); break;
+        case 'filter': await engine.filterRows(tableData.amounts, tableData.scores, tableData.flags, tableData.ratings); break;
+        case 'heatmap': await engine.heatmapColors(tableData.scores); break;
+      }
+      results[algo] = { ms: performance.now() - t0 };
+    } catch (e) {
+      results[algo] = { ms: -1, error: e.message };
+    }
+  }
+  showTableResult(engineId, results);
+}
+
+async function initTableEngines() {
+  const loaders = {
+    workers: () => import('./table-workers.js'),
+    wasm:    () => import('./table-wasm.js'),
+    'wasm-workers': () => import('./table-wasm-workers.js'),
+    'wasm-simd':    () => import('./table-wasm-simd.js'),
+    'wasm-simd-workers': () => import('./table-wasm-simd-workers.js'),
+    gpu: () => import('./table-gpu.js'),
+  };
+  for (const [id, loader] of Object.entries(loaders)) {
+    try {
+      const mod = await loader();
+      if (mod.init) await mod.init();
+      tableEngines[id] = mod;
+    } catch (e) {
+      const box = $(`tb-res-${id}`);
+      if (box) { box.className = 'result-box na'; box.textContent = e.message; }
+    }
+  }
+}
+
+async function benchmarkAllTable() {
+  resetTableResults();
+  const rowCount = Number($('t-rows').value);
+  tableData = generateTypedData(rowCount);
+
+  await runTableCPU(); await settle();
+  for (const e of TABLE_ENGINES) {
+    if (e.na || e.id === 'cpu') continue;
+    await runTableEngine(e.id, tableEngines[e.id]); await settle();
+  }
+}
+
 // ==== Main ====
 
 async function main() {
@@ -340,7 +482,7 @@ async function main() {
   await Promise.all([loadRefractPhoto(), loadRefractStyle()]);
 
   // Init all renderers
-  await Promise.all([initNoiseGL(), initNoiseGPU(), initNoiseRenderers(), initRefractRenderers()]);
+  await Promise.all([initNoiseGL(), initNoiseGPU(), initNoiseRenderers(), initRefractRenderers(), initTableEngines()]);
 
   // Event wiring — render only on button click
   $('run-noise').addEventListener('click', renderAllNoise);
@@ -352,6 +494,16 @@ async function main() {
     for (const id of ['gl', 'gpu']) { rfRenderers[id]?.dispose?.(); delete rfRenderers[id]; }
     const loaders = { gl: () => import('../../refract/studio/refract-renderer-gl.js'), gpu: () => import('../../refract/studio/refract-renderer-gpu.js') };
     for (const [id, loader] of Object.entries(loaders)) { try { rfRenderers[id] = await loader(); } catch(e) {} }
+  });
+
+  $('run-table').addEventListener('click', benchmarkAllTable);
+  document.querySelectorAll('.algo-selector button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.algo-selector button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentAlgo = btn.dataset.algo;
+      resetTableResults();
+    });
   });
 }
 

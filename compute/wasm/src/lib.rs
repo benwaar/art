@@ -485,3 +485,210 @@ fn forward_pass_simd(input: &[f32], weights: &[f32], layer_sizes: &[(usize, usiz
     }
     [x[0], x[1], x[2]]
 }
+
+// ─── Phase 3: Table algorithms ───────────────────────────────────────────────
+
+/// Quicksort ids by amounts descending. Returns sorted ids.
+#[wasm_bindgen]
+pub fn table_sort_by_amount(amounts: &[f64], ids: &[i32]) -> Vec<i32> {
+    let n = ids.len();
+    let mut indices: Vec<usize> = (0..n).collect();
+    indices.sort_unstable_by(|&a, &b| {
+        amounts[b].partial_cmp(&amounts[a]).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    indices.iter().map(|&i| ids[i]).collect()
+}
+
+/// Group rows by category index.
+/// Returns flat array [count0, sum0, count1, sum1, ...] (counts as f64 for JS convenience).
+#[wasm_bindgen]
+pub fn table_group_by(categories: &[i32], amounts: &[f64], num_categories: usize) -> Vec<f64> {
+    let mut counts = vec![0f64; num_categories];
+    let mut sums   = vec![0f64; num_categories];
+
+    for (i, &cat) in categories.iter().enumerate() {
+        let c = cat as usize;
+        if c < num_categories {
+            counts[c] += 1.0;
+            sums[c]   += amounts[i];
+        }
+    }
+
+    let mut out = Vec::with_capacity(num_categories * 2);
+    for c in 0..num_categories {
+        out.push(counts[c]);
+        out.push(sums[c]);
+    }
+    out
+}
+
+/// Filter rows: amount > 500 AND score > 50 AND flag == 1 AND rating >= 3.
+/// Returns matching row indices.
+#[wasm_bindgen]
+pub fn table_filter(amounts: &[f64], scores: &[f64], flags: &[u8], ratings: &[i32]) -> Vec<i32> {
+    let n = amounts.len();
+    let mut out = Vec::new();
+    for i in 0..n {
+        if amounts[i] > 500.0 && scores[i] > 50.0 && flags[i] == 1 && ratings[i] >= 3 {
+            out.push(i as i32);
+        }
+    }
+    out
+}
+
+/// Map scores to RGBA. Blue(0,0,255) -> Green(0,255,0) -> Red(255,0,0).
+/// Returns 4 bytes per score.
+#[wasm_bindgen]
+pub fn table_heatmap(scores: &[f64], min_score: f64, max_score: f64) -> Vec<u8> {
+    let n = scores.len();
+    let range = (max_score - min_score).max(1e-9);
+    let mut out = vec![0u8; n * 4];
+
+    for i in 0..n {
+        let t = ((scores[i] - min_score) / range).clamp(0.0, 1.0);
+        let off = i * 4;
+        if t <= 0.5 {
+            let f = t * 2.0;
+            out[off]     = 0;
+            out[off + 1] = (f * 255.0).round() as u8;
+            out[off + 2] = ((1.0 - f) * 255.0).round() as u8;
+        } else {
+            let f = (t - 0.5) * 2.0;
+            out[off]     = (f * 255.0).round() as u8;
+            out[off + 1] = ((1.0 - f) * 255.0).round() as u8;
+            out[off + 2] = 0;
+        }
+        out[off + 3] = 255;
+    }
+    out
+}
+
+// ─── SIMD variants ────────────────────────────────────────────────────────────
+
+#[cfg(feature = "simd")]
+#[wasm_bindgen]
+pub fn table_filter_simd(amounts: &[f64], scores: &[f64], flags: &[u8], ratings: &[i32]) -> Vec<i32> {
+    let n = amounts.len();
+    let mut out = Vec::new();
+    let chunks = n / 4;
+
+    for c in 0..chunks {
+        let base = c * 4;
+        let av = f64x4::from_slice(&amounts[base..]);
+        let sv = f64x4::from_slice(&scores[base..]);
+        let thresh_a = f64x4::splat(500.0);
+        let thresh_s = f64x4::splat(50.0);
+        // Use simd_gt (SimdPartialOrd) and convert mask to bool array for per-lane checks
+        let combined = av.simd_gt(thresh_a) & sv.simd_gt(thresh_s);
+        let combined_arr = combined.to_array();
+
+        for lane in 0..4 {
+            let i = base + lane;
+            if combined_arr[lane] && flags[i] == 1 && ratings[i] >= 3 {
+                out.push(i as i32);
+            }
+        }
+    }
+
+    // scalar tail
+    for i in (chunks * 4)..n {
+        if amounts[i] > 500.0 && scores[i] > 50.0 && flags[i] == 1 && ratings[i] >= 3 {
+            out.push(i as i32);
+        }
+    }
+    out
+}
+
+#[cfg(feature = "simd")]
+#[wasm_bindgen]
+pub fn table_heatmap_simd(scores: &[f64], min_score: f64, max_score: f64) -> Vec<u8> {
+    let n = scores.len();
+    let range = (max_score - min_score).max(1e-9);
+    let mut out = vec![0u8; n * 4];
+    let chunks = n / 4;
+
+    for c in 0..chunks {
+        let base = c * 4;
+        let sv = f64x4::from_slice(&scores[base..]);
+        let min_v   = f64x4::splat(min_score);
+        let range_v = f64x4::splat(range);
+        let zero_v  = f64x4::splat(0.0);
+        let one_v   = f64x4::splat(1.0);
+        // Normalise 4 lanes at once; to_array() gives scalar values for the branch
+        let t_arr = ((sv - min_v) / range_v).simd_clamp(zero_v, one_v).to_array();
+
+        for lane in 0..4 {
+            let tv = t_arr[lane];
+            let off = (base + lane) * 4;
+            if tv <= 0.5 {
+                let f = tv * 2.0;
+                out[off]     = 0;
+                out[off + 1] = (f * 255.0).round() as u8;
+                out[off + 2] = ((1.0 - f) * 255.0).round() as u8;
+            } else {
+                let f = (tv - 0.5) * 2.0;
+                out[off]     = (f * 255.0).round() as u8;
+                out[off + 1] = ((1.0 - f) * 255.0).round() as u8;
+                out[off + 2] = 0;
+            }
+            out[off + 3] = 255;
+        }
+    }
+
+    // scalar tail
+    for i in (chunks * 4)..n {
+        let t = ((scores[i] - min_score) / range).clamp(0.0, 1.0);
+        let off = i * 4;
+        if t <= 0.5 {
+            let f = t * 2.0;
+            out[off]     = 0;
+            out[off + 1] = (f * 255.0).round() as u8;
+            out[off + 2] = ((1.0 - f) * 255.0).round() as u8;
+        } else {
+            let f = (t - 0.5) * 2.0;
+            out[off]     = (f * 255.0).round() as u8;
+            out[off + 1] = ((1.0 - f) * 255.0).round() as u8;
+            out[off + 2] = 0;
+        }
+        out[off + 3] = 255;
+    }
+    out
+}
+
+#[cfg(feature = "simd")]
+#[wasm_bindgen]
+pub fn table_group_by_simd(categories: &[i32], amounts: &[f64], num_categories: usize) -> Vec<f64> {
+    // scatter-add doesn't vectorise cleanly; manually unroll 4 at a time so the
+    // compiler can pipeline the memory loads while doing the indirect writes.
+    let mut counts = vec![0f64; num_categories];
+    let mut sums   = vec![0f64; num_categories];
+    let n = categories.len();
+    let chunks = n / 4;
+
+    for c in 0..chunks {
+        let base = c * 4;
+        for lane in 0..4 {
+            let i = base + lane;
+            let cat = categories[i] as usize;
+            if cat < num_categories {
+                counts[cat] += 1.0;
+                sums[cat]   += amounts[i];
+            }
+        }
+    }
+
+    for i in (chunks * 4)..n {
+        let cat = categories[i] as usize;
+        if cat < num_categories {
+            counts[cat] += 1.0;
+            sums[cat]   += amounts[i];
+        }
+    }
+
+    let mut out = Vec::with_capacity(num_categories * 2);
+    for c in 0..num_categories {
+        out.push(counts[c]);
+        out.push(sums[c]);
+    }
+    out
+}
